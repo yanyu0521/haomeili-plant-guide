@@ -1,0 +1,14 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "prompt": "Use case: stylized-concept\nAsset type: wide 2D pixel-art stage background for an original browser fighting game.\nPrimary request: A side-view fighting arena in the Haomeili coastal shelter forest at sunset, designed as a playable stage background that will sit behind two plant-fighter sprites.\nScene/backdrop: A broad, level sandy clearing in the foreground with subtle ground texture and a clear horizontal fighting plane. Coastal shelter-forest trees and exposed roots frame the far left and far right edges; behind them, calm waves, a bright horizon, and warm late-day light. Keep the center of the arena open and low-contrast so fighters remain legible.\nStyle/medium: Carefully clustered 16-bit pixel art, limited palette, crisp pixel boundaries, side-scrolling arcade fighter stage, original artwork.\nComposition/framing: Wide landscape 16:9 composition with layered parallax-friendly silhouettes; horizon in upper half, playable sand in lower third; no perspective that makes the ground slope.\nLighting/mood: warm sunset glint against cool sea and deep forest greens.\nConstraints: no characters, no plants anthropomorphized, no user interface, no text, no logos, no watermark. Avoid photorealism, painterly gradients, blur, uneven ground, clutter in the center.",
+  "sourceFile": "artifacts/plant-fight/originals/fight-art/arena-pixel.png",
+  "outputFile": "arena-pixel.webp",
+  "conversion": {
+    "format": "WebP",
+    "encoder": "Sharp 0.35.5 / libwebp 1.6.0",
+    "quality": 95,
+    "alphaQuality": 100,
+    "effort": 3,
+    "purpose": "保留像素角色與透明邊緣的發布用圖集；原始 PNG 與生成 prompt 保存在 artifacts。"
+  }
+}

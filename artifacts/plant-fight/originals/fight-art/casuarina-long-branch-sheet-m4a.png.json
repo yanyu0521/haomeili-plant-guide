@@ -1,0 +1,13 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-4f11e9a3-44d5-4ca4-9c94-968ee430cc0f.png",
+  "plantSlug": "casuarina-long-branch",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle and hanging-branch sway",
+    "2": "alternating run poses",
+    "3": "drooping lash, node jab, returning sweep, recovery",
+    "4": "gather energy, extend long branch in a broad curved whip arc, recoil"
+  },
+  "prompt": "Original 4x4 transparent pixel-art fighter sheet: Casuarina genus variant with long segmented drooping twig tendrils; idle, run, three attacks and a charged broad branch whip arc."
+}

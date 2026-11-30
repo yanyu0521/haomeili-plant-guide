@@ -1,0 +1,182 @@
+---
+import FightLayout from '../../layouts/PlantFightLayout.astro';
+import { plantFightControlMap, plantFightRoster, type PlantFightInputAction, type PlantFightPlayer } from '../../lib/plantFightData';
+import { sitePath } from '../../lib/paths';
+import '../../styles/plant-fight.css';
+
+const arenaArt = sitePath('fight-art/arena-pixel.webp');
+const artBase = sitePath('fight-art/');
+const rosterJson = JSON.stringify(plantFightRoster).replace(/</g, '\\u003c');
+const keyLabels = (player: PlantFightPlayer, action: PlantFightInputAction) =>
+  plantFightControlMap.find((entry) => entry.action === action)?.[player].map((key) => key.label).join(' / ') ?? '';
+const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyLabels('p1', 'right')}、${keyLabels('p1', 'jump')}、${keyLabels('p1', 'guard')} 移動游標，${keyLabels('p1', 'attack')} 確認；P2 用方向鍵移動，${keyLabels('p2', 'attack')} 確認。也可點格選角。`;
+---
+<FightLayout title="植鬥・好美里海岸擂台" description="選擇好美里海岸植物鬥士，在像素擂台進行雙人格鬥。">
+  <div class="plant-fight" data-plant-fight data-art-base={artBase} style={`--arena-image: url("${arenaArt}")`}>
+    <header class="fight-topline">
+      <a class="fight-wordmark" href={sitePath('')} aria-label="回到好美里植物導覽首頁">
+        <span class="wordmark-seal" aria-hidden="true">植</span>
+        <span><strong>植鬥</strong><small>HAOMEILI COASTAL ARENA</small></span>
+      </a>
+      <div class="fight-topline-meta"><span class="live-mark"></span> ARCADE VERSUS・本機雙人</div>
+      <div class="fight-settings" aria-label="對戰偏好">
+        <button type="button" class="fight-setting" data-audio-toggle aria-pressed="false">音效 開</button>
+        <button type="button" class="fight-setting" data-motion-toggle aria-pressed="false">動態 正常</button>
+      </div>
+      <a class="fight-exit" href={sitePath('')}>離開擂台 <span aria-hidden="true">↗</span></a>
+    </header>
+
+    <section class="fight-setup" data-setup aria-labelledby="fight-title">
+      <div class="setup-heading">
+        <h1 id="fight-title">好美里<span>海岸擂台</span></h1>
+        <p class="setup-lede">選出植物鬥士，靠近對手接出連段；累積氣勢，用專屬必殺技扭轉戰局。</p>
+      </div>
+
+      <div class="fighter-picks">
+        {(['p1', 'p2'] as const).map((player, index) => {
+          const fighter = plantFightRoster[index];
+          return (
+            <article class={`fighter-pick fighter-pick--${player}`} data-picker={player} data-index={index}>
+              <div class="pick-topline"><span class="player-number">0{index + 1}</span><span class="player-label">PLAYER {index + 1}</span><span class="pick-side">{player === 'p1' ? '左側' : '右側'}</span></div>
+              <div class="pick-body">
+                <button type="button" class="pick-arrow" data-pick-prev={player} aria-label={`玩家 ${index + 1} 上一位植物`}>‹</button>
+                <div class="pick-art" data-picker-art={player} data-fighter-id={fighter.id} aria-hidden="true"></div>
+                <button type="button" class="pick-arrow" data-pick-next={player} aria-label={`玩家 ${index + 1} 下一位植物`}>›</button>
+              </div>
+              <div class="pick-info">
+                <div><p class="fighter-role" data-picker-role={player}>{fighter.role}</p><h2 data-picker-name={player}>{fighter.name}</h2><p class="fighter-scientific" data-picker-scientific={player}>{fighter.scientificName}</p></div>
+                <span class="pick-index" data-picker-index={player}>{String(index + 1).padStart(2, '0')} / 04</span>
+              </div>
+              <div class="pick-skill"><span class="skill-mark" aria-hidden="true">✦</span><div><small>植物絕招</small><strong data-picker-skill={player}>{fighter.special.name}</strong></div><span class="skill-type" data-picker-type={player}>{fighter.special.type === 'shield' ? '守' : fighter.special.type === 'dash' ? '攻' : fighter.special.type === 'snare' ? '控' : '射'}</span></div>
+              <div class="pick-secondary"><small>副攻</small><strong data-picker-secondary={player}>{fighter.secondary.name}</strong></div>
+              <div class="pick-basic"><small>普攻</small><strong data-picker-basic={player}>{fighter.basicMoveNames.join('・')}</strong></div>
+              <p class="pick-style" data-picker-style={player}>{fighter.playstyle}</p>
+              <div class="pick-confirm-row">
+                <button type="button" class="pick-confirm" data-confirm-pick={player} aria-pressed="false">確認 {fighter.name}</button>
+                <span data-confirm-state={player}>待確認</span>
+              </div>
+            </article>
+          );
+        })}
+        <div class="versus-mark" aria-hidden="true"><span>V</span><i></i><span>S</span></div>
+      </div>
+
+      <section class="roster-select" aria-label="十五位植物鬥士選角">
+        <div class="roster-select-heading">
+          <div><h2>選擇鬥士</h2><p>可選同一位植物。P1、P2 游標可分開移動。</p></div>
+          <div class="picker-target" role="group" aria-label="點選角色格要移動哪位玩家的游標">
+            <span>點選目標</span>
+            <button type="button" data-picker-target="p1" aria-pressed="true">P1</button>
+            <button type="button" data-picker-target="p2" aria-pressed="false">P2</button>
+          </div>
+        </div>
+        <div class="roster-grid" role="group" aria-label="15 位植物角色">
+          {plantFightRoster.map((fighter, index) => (
+            <button type="button" class="roster-tile" data-roster-tile={index} data-selected-p1="false" data-selected-p2="false" aria-label={`${String(index + 1).padStart(2, '0')} ${fighter.name}`} aria-pressed="false">
+              <span class="tile-index">{String(index + 1).padStart(2, '0')}</span>
+              <span class="tile-name">{fighter.name}</span>
+              <span class="roster-cursor roster-cursor--p1" data-roster-cursor="p1" hidden>P1</span>
+              <span class="roster-cursor roster-cursor--p2" data-roster-cursor="p2" hidden>P2</span>
+            </button>
+          ))}
+        </div>
+        <p class="selection-status" data-selection-status role="status" aria-live="polite">P1 選擇黃槿，P2 選擇木麻黃。兩位玩家都確認後即可開始。</p>
+      </section>
+
+      <div class="setup-bottom">
+        <p class="setup-hint">{selectionHint}</p>
+        <button type="button" class="start-fight" data-start-fight disabled><span>兩位玩家先確認角色</span><b aria-hidden="true"><svg viewBox="0 0 20 20" focusable="false"><path d="M4 16 16 4M7 4h9v9"/></svg></b></button>
+        <div class="setup-round-note"><span>BEST OF 3</span><i></i><span>60 SEC / ROUND</span></div>
+      </div>
+      <div class="setup-controls" aria-label="鍵盤控制說明">
+        {(['p1', 'p2'] as const).map((player, index) => (
+          <div class={`control-line control-line--${player}`}>
+            <span class={`control-player control-player--${player === 'p1' ? 'one' : 'two'}`}>P{index + 1}</span>
+            {plantFightControlMap.map((entry) => (
+              <span class="control-chip"><kbd>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
+            ))}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="fight-match" data-match hidden aria-label="植物格鬥對戰">
+      <div class="match-toolbar">
+        <button type="button" class="text-button" data-back-setup>← 換角色</button>
+        <p>植鬥 <span>/</span> 好美里海岸擂台</p>
+        <div class="match-actions"><button type="button" class="match-action" data-pause aria-label="暫停對戰"><span class="pause-icon" aria-hidden="true"></span><span>暫停</span></button><button type="button" class="match-action" data-restart aria-label="重新開始對戰"><svg class="restart-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M16 6v5h-5M4.5 8a6 6 0 1 1-.2 4.2"/></svg><span>重來</span></button></div>
+      </div>
+
+      <div class="match-hud">
+        <div class="combatant combatant--p1" data-hud="p1">
+          <div class="combatant-title"><span class="combatant-tag">P1</span><div><h2 data-hud-name="p1">黃槿</h2><p data-hud-skill="p1">心葉風盾</p></div><span class="round-marks" data-round-marks="p1" aria-label="玩家 1 回合勝場"></span></div>
+          <div class="health-track"><div class="health-fill" data-health-fill="p1"></div><span data-health-number="p1">100</span></div>
+          <div class="special-track"><span>氣勢</span><div><i data-energy-fill="p1"></i></div><small data-energy-value="p1">20%</small></div>
+          <div class="secondary-track"><span data-hud-secondary="p1">心葉回旋</span><strong data-secondary-status="p1">就緒</strong></div>
+        </div>
+        <div class="round-clock"><span data-round-label>第一回合</span><strong data-timer>60</strong><small>秒</small></div>
+        <div class="combatant combatant--p2" data-hud="p2">
+          <div class="combatant-title"><span class="round-marks" data-round-marks="p2" aria-label="玩家 2 回合勝場"></span><div><h2 data-hud-name="p2">木麻黃</h2><p data-hud-skill="p2">飛砂突進</p></div><span class="combatant-tag">P2</span></div>
+          <div class="health-track"><div class="health-fill" data-health-fill="p2"></div><span data-health-number="p2">100</span></div>
+          <div class="special-track"><small data-energy-value="p2">20%</small><div><i data-energy-fill="p2"></i></div><span>氣勢</span></div>
+          <div class="secondary-track"><strong data-secondary-status="p2">就緒</strong><span data-hud-secondary="p2">毬果速射</span></div>
+        </div>
+      </div>
+
+      <div class="fight-stage">
+        <div class="fight-world" data-stage role="img" aria-label="植物對戰擂台">
+          <div class="stage-backdrop" aria-hidden="true"></div>
+          <div class="stage-atmosphere" aria-hidden="true"></div>
+          <div class="stage-fx" data-effects aria-hidden="true"></div>
+          <div class="stage-floor" aria-hidden="true"></div>
+          <div class="fight-character fight-character--p1" data-fighter-view="p1" data-fighter-id="hibiscus" data-action="idle" data-facing="right" data-bark-armor="inactive">
+            <div class="character-shadow"></div><div class="character-sprite" aria-hidden="true"></div><div class="guard-aura" aria-hidden="true"></div><span class="armor-layer-count" data-armor-label hidden></span>
+          </div>
+          <div class="fight-character fight-character--p2" data-fighter-view="p2" data-fighter-id="casuarina" data-action="idle" data-facing="left" data-bark-armor="inactive">
+            <div class="character-shadow"></div><div class="character-sprite" aria-hidden="true"></div><div class="guard-aura" aria-hidden="true"></div><span class="armor-layer-count" data-armor-label hidden></span>
+          </div>
+        </div>
+        <div class="stage-callout" data-callout aria-live="assertive">READY</div>
+      </div>
+
+      <div class="touch-deck" aria-label="觸控操作">
+        {(['p1', 'p2'] as const).map((player, index) => (
+          <div class={`touch-player touch-player--${player}`}>
+            <span>{`P${index + 1}`}</span>
+            <div class="touch-buttons">
+              {plantFightControlMap.map((entry) => (
+                <button type="button" data-touch={`${player}-${entry.action}`} data-action={entry.action} aria-label={`玩家 ${index + 1} ${entry.touchName}`}>{entry.touchLabel}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div class="match-controls" aria-label="對戰按鍵">
+        {(['p1', 'p2'] as const).map((player, index) => (
+          <div class={`control-line control-line--${player}`}>
+            <span class={`control-player control-player--${player === 'p1' ? 'one' : 'two'}`}>P{index + 1}</span>
+            {plantFightControlMap.map((entry) => (
+              <span class="control-chip"><kbd>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div class="match-status" role="status" aria-live="polite" data-match-status>移動到對手身邊，按攻擊出招。</div>
+      <div class="match-footer">
+        <p class="plant-fact" data-plant-fact>黃槿耐海風與鹽霧，常見於海岸林。</p>
+        <div class="match-shortcuts"><span><kbd>ESC</kbd> 暫停</span><span>按住 {keyLabels('p1', 'charge')}／{keyLabels('p2', 'charge')} 蓄氣・40% 氣勢放必殺</span><span>跳躍＋方向鍵越人・方向鍵連按兩次衝刺</span></div>
+      </div>
+      <dialog class="fight-overlay" data-overlay hidden aria-labelledby="fight-result-title">
+        <div class="overlay-panel"><p data-overlay-kicker>ROUND 1</p><h2 id="fight-result-title" data-overlay-title>準備開打</h2><p data-overlay-copy>以移動和防守掌握距離。</p><div class="overlay-buttons"><button type="button" class="overlay-primary" data-overlay-primary>開始對戰</button><button type="button" class="overlay-secondary" data-overlay-secondary hidden>更換角色</button></div></div>
+      </dialog>
+    </section>
+
+    <footer class="fight-footer"><span>植鬥・好美里海岸擂台</span><span>遊戲中的招式為幻想設定；植物資訊以專案資料為準。</span></footer>
+    <script type="application/json" id="plant-fight-roster" set:html={rosterJson} />
+  </div>
+</FightLayout>
+<script>
+  import { initPlantFight } from '../../lib/plantFightPage';
+  initPlantFight();
+</script>

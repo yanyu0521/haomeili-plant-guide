@@ -1,0 +1,13 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-57d2c553-16db-4d3d-9617-2634f12024b8.png",
+  "plantSlug": "heliotropium-foertherianum",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle with silver leaves",
+    "2": "alternating run poses",
+    "3": "three melee attacks and recovery",
+    "4": "silver-leaf projectile parry special"
+  },
+  "prompt": "Original 4x4 transparent sprite atlas for Heliotropium foertherianum with silver-haired leaves and curved scorpion-tail flowers; idle, run, attacks and reflective leaf guard."
+}

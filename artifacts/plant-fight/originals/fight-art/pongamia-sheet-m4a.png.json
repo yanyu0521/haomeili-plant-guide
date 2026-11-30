@@ -1,0 +1,13 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-a59cf2b2-1a14-4884-80d1-bab856b6b606.png",
+  "plantSlug": "pongamia-pinnata",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle and leaf sway",
+    "2": "alternating run poses",
+    "3": "leaf sweep, pod punch, falling pod strike, recovery",
+    "4": "draw pod back, launch a clear high arc, extend, recover"
+  },
+  "prompt": "Original 4x4 transparent pixel-art fighter sheet: pinnate Pongamia foliage, lilac blossoms and flat floating bean pods; idle, run, three attacks and an arcing pod signature move."
+}

@@ -27,9 +27,31 @@ npm run test:site
 - `/haomeili-plant-guide/plants/`：依地圖點位順序排列的植物名錄。
 - `/haomeili-plant-guide/map/`：互動植物地圖，點選圖上編號或右側植物名稱前往個別介紹。
 - `/haomeili-plant-guide/game/`：四站海岸植物防風遊戲，使用三線移動與植物技能守住防風林，再辨認植物特徵。
+- `/haomeili-plant-guide/game/duel/`：保安林閃身戰，提供 AI 練習與本機雙人同屏對決。
+- `/haomeili-plant-guide/fight/`：本機雙人像素格鬥遊戲，選用數位導覽的 15 位植物角色，支援選角、暫停、換角、重賽與觸控操作。
 - `/haomeili-plant-guide/plants/[slug]/`：植物基本資料、外觀特徵、生長環境、生態功能、防風林角色、地圖位置與資料來源。
 - 所有植物頁透過 `getStaticPaths()` 產生；不存在的 slug 沿用 GitHub Pages 預設 404。
 - 使用 Astro、TypeScript、Zod 與原生 CSS；不使用資料庫、後端或前端 UI 框架。
+
+## 植鬥・好美里海岸擂台
+
+此格鬥遊戲是導覽網站中的獨立本機雙人玩法，不取代 `/game/` 的四站防風遊戲。
+
+角色動畫與海岸舞台以 WebP 發布；要從封存原圖重新產生最佳化素材，執行 `npm run media:optimize-fight`。原 PNG 和生成 prompt 保存在 `artifacts/plant-fight/originals/fight-art/`。格鬥頁設計規範見 `DESIGN.md`，只套用於 `/fight/`。
+
+| 動作 | P1 | P2 |
+|---|---|---|
+| 左右移動、跳躍、防守 | A／D、W、S | ←／→、↑、↓ |
+| 三段普攻 | F | 1 |
+| 植物副攻 | G | 2 |
+| 蓄氣（按住） | R | 3 |
+| 植物必殺 | H | 4 |
+| 快速衝刺 | A 或 D 連按兩次 | ← 或 → 連按兩次 |
+| 暫停 | Esc | Esc |
+
+跳躍時搭配方向鍵可越過對手。P2 的 1–4 支援上排數字和小鍵盤。每場最多三回合、每回合 60 秒；兩位玩家可同選一種植物，觸控裝置可用擂台下方的 P1／P2 操作區。
+
+`npm run verify` 會建置網站並跑格鬥資料、判定與 Chrome 回歸測試。Chrome 如安裝於自訂位置，請設定 `CHROME_PATH` 指向執行檔。
 
 ## 專案組織
 
@@ -41,7 +63,11 @@ npm run test:site
 - `src/lib/paths.ts`：GitHub Pages base 路徑。
 - `src/components/ForestMap.astro`：可重用的互動地圖與植物位置標記。
 - `src/lib/gameStations.ts`、`src/lib/coastalGame.ts`、`src/lib/forestGamePage.ts`：遊戲關卡資料、戰鬥邏輯與頁面流程。
+- `public/game/duel/index.html`：獨立全螢幕植物對決遊戲，從首頁的「AI／雙人對決」進入。
 - `src/assets/game/`、`public/game-art/`：遊戲森林背景與植物插圖。
+- `src/lib/plantFightData.ts`、`src/lib/plantFightMath.ts`、`src/lib/plantFightPage.ts`：15 位植物鬥士資料、格鬥判定與頁面操作。
+- `src/pages/fight/`、`src/styles/plant-fight.css`：海岸擂台頁面與像素格鬥介面。
+- `public/fight-art/`：發布用 WebP 角色動畫圖集、海岸舞台與素材來源清單；原始 PNG 封存於 `artifacts/plant-fight/originals/fight-art/`。
 - `public/images/forest-map.svg`：參考網站地圖底圖。
 - `public/plants/`：取自參考網站的植物 SVG 圖示；不是實拍照片。
 - `src/assets/guide-illustrations-source/`：原始高解析植物辨識圖版。
@@ -50,6 +76,7 @@ npm run test:site
 - `scripts/validate-data.ts`：植物資料、植物圖示與地圖資產檢查。
 - `scripts/import-guide-media.mjs`：重新核對 iNaturalist 單張授權，並更新照片與插圖尺寸。
 - `scripts/test-site.mjs`：靜態頁面與資產驗收。
+- `scripts/optimize-fight-art.ts`：從封存 PNG 產生 WebP 發布素材與轉檔來源紀錄。
 - `docs/maintenance.md`：維護說明；`docs/DATA_CONTRACT.md`：資料欄位規格。
 
 ## 部署

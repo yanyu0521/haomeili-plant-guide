@@ -1,0 +1,23 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-cdca476d-adeb-4b67-9aca-685381225b8d.png",
+  "plantSlug": "melaleuca-leucadendra",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle with narrow-leaf and bottlebrush sway",
+    "2": "alternating run poses",
+    "3": "bottlebrush jab, bark guard punch, branch counterstrike, recovery",
+    "4": "pollen cloud release, bark layers wrap body, armor stance, guarded finish"
+  },
+  "prompt": "Original 4x4 transparent pixel-art sprite atlas for Melaleuca leucadendra with pale peeling bark, narrow leaves and white bottlebrush flowers; idle, run, three strikes, pollen and layered bark armor.",
+  "sourceFile": "artifacts/plant-fight/originals/fight-art/melaleuca-sheet-m4c.png",
+  "outputFile": "melaleuca-sheet-m4c.webp",
+  "conversion": {
+    "format": "WebP",
+    "encoder": "Sharp 0.35.5 / libwebp 1.6.0",
+    "quality": 95,
+    "alphaQuality": 100,
+    "effort": 3,
+    "purpose": "保留像素角色與透明邊緣的發布用圖集；原始 PNG 與生成 prompt 保存在 artifacts。"
+  }
+}

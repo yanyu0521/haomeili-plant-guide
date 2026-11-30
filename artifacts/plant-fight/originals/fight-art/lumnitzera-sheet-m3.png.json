@@ -1,0 +1,13 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "lumnitzera-sheet.png",
+  "plantSlug": "lumnitzera-racemosa",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle and leaf sway",
+    "2": "alternating run poses",
+    "3": "short strike, sweeping strike, low lunge, recovery",
+    "4": "crouch, root gather, low root sweep, return to stance"
+  },
+  "prompt": "Upgrade the original Lumnitzera racemosa coastal mangrove fighter into a transparent 4×4 pixel-art atlas. Preserve the original flower crown, thick leaves, warm bark body and bent-knee breathing-root silhouette. Use the same full-body scale and shared feet/root baseline, facing right, with no gutters. Row 1 idle; row 2 alternating run; row 3 three distinct basic strikes and recovery; row 4 the low bent-knee root sweep, with roots attached to the fighter and kept at ground level. Crisp 16-bit pixel clusters, dark outline, mangrove greens and bark browns, transparent background, no scenery, text or UI."
+}

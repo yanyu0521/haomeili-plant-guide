@@ -1,0 +1,23 @@
+---
+import '../styles/global.css';
+import { sitePath } from '../lib/paths';
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#0b1120" />
+    <link rel="canonical" href={canonical.toString()} />
+    <link rel="icon" href={sitePath('favicon.svg')} type="image/svg+xml" />
+    <title>{title}</title>
+  </head>
+  <body class="plant-fight-body">
+    <main id="fight-content"><slot /></main>
+  </body>
+</html>

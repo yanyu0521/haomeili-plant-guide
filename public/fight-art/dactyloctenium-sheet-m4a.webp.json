@@ -1,0 +1,23 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-971c78c0-7c32-4c56-8ba9-9a061115c637.png",
+  "plantSlug": "dactyloctenium-aegyptium",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle and grass sway",
+    "2": "alternating run poses",
+    "3": "leaf sweep, low kick, claw spike, recovery",
+    "4": "crouch, ground sweep, seed-head slam with sand puff, recover"
+  },
+  "prompt": "Original 4x4 transparent pixel-art fighter sheet: compact green grass warrior with a golden radiating claw-shaped seed head; idle, run, three attacks and a low sweep into ground spike impact.",
+  "sourceFile": "artifacts/plant-fight/originals/fight-art/dactyloctenium-sheet-m4a.png",
+  "outputFile": "dactyloctenium-sheet-m4a.webp",
+  "conversion": {
+    "format": "WebP",
+    "encoder": "Sharp 0.35.5 / libwebp 1.6.0",
+    "quality": 95,
+    "alphaQuality": 100,
+    "effort": 3,
+    "purpose": "保留像素角色與透明邊緣的發布用圖集；原始 PNG 與生成 prompt 保存在 artifacts。"
+  }
+}

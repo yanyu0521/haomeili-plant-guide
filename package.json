@@ -12,9 +12,12 @@
     "check": "astro check",
     "build": "npm run validate:data && astro build",
     "media:import": "node scripts/import-guide-media.mjs",
+    "media:optimize-fight": "tsx scripts/optimize-fight-art.ts",
     "preview": "astro preview",
     "test:site": "node scripts/test-site.mjs",
-    "verify": "npm run check && npm run build && npm run test:site"
+    "test:fight": "tsx scripts/test-plant-fight.ts",
+    "test:fight:browser": "node scripts/test-plant-fight-browser.mjs",
+    "verify": "npm run check && npm run build && npm run test:site && npm run test:fight && npm run test:fight:browser"
   },
   "dependencies": {
     "astro": "^7.4.2",

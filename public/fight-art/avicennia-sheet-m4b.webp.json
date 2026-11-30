@@ -1,0 +1,23 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-50ee2282-73e4-48a5-882c-0f6a2da5d70a.png",
+  "plantSlug": "avicennia-marina",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle among pencil roots",
+    "2": "alternating run poses",
+    "3": "leaf slap, breathing-root jab, root strike, recovery",
+    "4": "root-array special with visible ground telegraph"
+  },
+  "prompt": "Original 4x4 transparent sprite atlas for Avicennia marina with paired grey-green leaves, orange flowers and pencil breathing roots; idle, run, attacks and sequential root array.",
+  "sourceFile": "artifacts/plant-fight/originals/fight-art/avicennia-sheet-m4b.png",
+  "outputFile": "avicennia-sheet-m4b.webp",
+  "conversion": {
+    "format": "WebP",
+    "encoder": "Sharp 0.35.5 / libwebp 1.6.0",
+    "quality": 95,
+    "alphaQuality": 100,
+    "effort": 3,
+    "purpose": "保留像素角色與透明邊緣的發布用圖集；原始 PNG 與生成 prompt 保存在 artifacts。"
+  }
+}

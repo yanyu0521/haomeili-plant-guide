@@ -1,0 +1,1856 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>保安林閃身戰｜海岸植物雙人同屏對決</title>
+  <style>
+    :root {
+      --bg-dark: #071b17;
+      --panel-bg: rgba(11, 32, 27, 0.96);
+      --accent-green: #38d9a9;
+      --accent-gold: #ffd43b;
+      --accent-red: #ff6b6b;
+      --accent-blue: #4dabf7;
+      --text-main: #f4fbf8;
+      --text-muted: #a6c4ba;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #123b32 0%, var(--bg-dark) 80%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", sans-serif;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #app-container {
+      position: relative;
+      width: 100%;
+      max-width: 500px;
+      height: 100dvh;
+      max-height: 940px;
+      display: flex;
+      flex-direction: column;
+      background: #10332b;
+      box-shadow: 0 14px 42px rgba(0, 0, 0, 0.7);
+      overflow: hidden;
+    }
+
+    /* Top P2 / AI HUD (rotated 180 deg for face-to-face two-player) */
+    .p2-zone {
+      position: relative;
+      z-index: 10;
+      background: rgba(7, 22, 19, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 6px 10px;
+      transform: rotate(180deg);
+    }
+
+    .p1-zone {
+      position: relative;
+      z-index: 10;
+      background: rgba(7, 22, 19, 0.96);
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 6px 10px 9px;
+    }
+
+    .hud-bar-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+    }
+
+    .fighter-tag {
+      font-size: 11.5px;
+      font-weight: 800;
+      white-space: nowrap;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .p1-tag {
+      background: rgba(77, 171, 247, 0.2);
+      color: #a5d8ff;
+      border: 1px solid rgba(77, 171, 247, 0.4);
+    }
+
+    .p2-tag {
+      background: rgba(255, 107, 107, 0.2);
+      color: #ffc9c9;
+      border: 1px solid rgba(255, 107, 107, 0.4);
+    }
+
+    .hp-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(0, 0, 0, 0.5);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .hp-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.14s ease-out;
+    }
+
+    #p1-hp-fill {
+      background: linear-gradient(90deg, #339af0, #74c0fc);
+    }
+
+    #p2-hp-fill {
+      background: linear-gradient(90deg, #fa5252, #ffa8a8);
+    }
+
+    .hp-num {
+      font-size: 12px;
+      font-weight: 800;
+      min-width: 28px;
+      text-align: right;
+    }
+
+    .skill-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .skill-btn {
+      position: relative;
+      height: 54px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      background: linear-gradient(180deg, rgba(25, 62, 53, 0.95) 0%, rgba(12, 33, 28, 0.98) 100%);
+      color: var(--text-main);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 4px;
+      overflow: hidden;
+    }
+
+    .skill-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .skill-btn .sname {
+      font-size: 12px;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+
+    .skill-btn .skind {
+      font-size: 9.5px;
+      color: #96f2d7;
+      margin-top: 1px;
+    }
+
+    .cd-mask {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: rgba(4, 11, 9, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: #fff;
+      pointer-events: none;
+    }
+
+    /* Center Clock & Controls Strip */
+    .center-strip {
+      position: relative;
+      z-index: 12;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 10px;
+      background: rgba(6, 19, 16, 0.95);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11.5px;
+    }
+
+    .clock-pill {
+      font-weight: 800;
+      color: var(--accent-gold);
+      background: rgba(255, 212, 59, 0.12);
+      border: 1px solid rgba(255, 212, 59, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .mini-btns {
+      display: flex;
+      gap: 5px;
+    }
+
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text-main);
+      border-radius: 7px;
+      padding: 3px 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .home-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      color: var(--text-main);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .home-link:hover { background: rgba(255, 255, 255, 0.16); }
+
+    @media (max-width: 360px) {
+      .mini-btns { gap: 3px; }
+      .mini-btn { padding-inline: 5px; font-size: 9px; }
+      .home-link-label { display: none; }
+    }
+
+    .mini-btn.muted {
+      color: #849e96;
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Arena */
+    #arena-wrap {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Pure white flash overlay for 白水木 */
+    #white-flash {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+      transition: opacity 0.06s linear;
+    }
+
+    .arena-hint {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.82);
+      background: rgba(6, 22, 18, 0.55);
+      padding: 2px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 6;
+    }
+
+    /* Modals */
+    .modal {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      background: rgba(5, 16, 13, 0.92);
+      backdrop-filter: blur(5px);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+    }
+
+    .modal.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 440px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 18px;
+      padding: 15px 13px;
+      text-align: center;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-card h1, .modal-card h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      color: var(--accent-green);
+    }
+
+    .modal-card p {
+      margin: 0 0 10px;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .mode-btn {
+      padding: 9px 8px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      border-color: var(--accent-green);
+      background: rgba(56, 217, 169, 0.18);
+      color: #96f2d7;
+    }
+
+    .picker-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .picker-tab {
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.25);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .picker-tab.active.p1 {
+      border-color: var(--accent-blue);
+      color: #a5d8ff;
+      background: rgba(77, 171, 247, 0.16);
+    }
+
+    .picker-tab.active.p2 {
+      border-color: var(--accent-red);
+      color: #ffc9c9;
+      background: rgba(255, 107, 107, 0.16);
+    }
+
+    .picker-status {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.28);
+      color: var(--accent-gold);
+    }
+
+    .plant-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .p-card {
+      border-radius: 10px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+      padding: 7px 8px;
+      cursor: pointer;
+    }
+
+    .p-card.selected {
+      border-color: var(--accent-green);
+      background: rgba(56, 217, 169, 0.16);
+    }
+
+    .p-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+
+    .p-card-tag {
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 212, 59, 0.16);
+      color: var(--accent-gold);
+    }
+
+    .p-card-skill {
+      font-size: 10.5px;
+      color: #96f2d7;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .p-card-desc {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 1px;
+      line-height: 1.28;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #20c997, #12b886);
+      color: #051713;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      padding: 8px 12px;
+      margin-top: 7px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .guide-item {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      font-size: 11.5px;
+    }
+
+    .guide-item strong {
+      color: var(--accent-gold);
+      font-size: 13px;
+    }
+
+    .guide-item .sub {
+      color: #96f2d7;
+      margin-left: 6px;
+      font-weight: 700;
+    }
+
+    .guide-item p {
+      margin: 3px 0 0;
+      color: var(--text-main);
+      font-size: 11.5px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app-container">
+    <!-- Top P2 / AI HUD (180 deg rotated for face-to-face play) -->
+    <div class="p2-zone" id="p2-zone">
+      <div class="hud-bar-row">
+        <span class="fighter-tag p2-tag" id="p2-label">對手 (AI)</span>
+        <div class="hp-track">
+          <div id="p2-hp-fill" class="hp-fill"></div>
+        </div>
+        <span id="p2-hp-text" class="hp-num">100</span>
+      </div>
+      <div class="skill-row" id="p2-skill-row"></div>
+    </div>
+
+    <!-- Center Timer & Controls -->
+    <div class="center-strip">
+      <span class="clock-pill" id="match-clock">⏱ 02:00</span>
+      <div class="mini-btns">
+        <a class="mini-btn home-link" href="../../" aria-label="返回好美里植物導覽首頁" title="返回好美里植物導覽首頁"><span aria-hidden="true">⌂</span><span class="home-link-label">回導覽</span></a>
+        <button id="voice-btn" class="mini-btn">🔊 語音開</button>
+        <button id="reselect-btn" class="mini-btn">🌱 選植物</button>
+        <button id="guide-btn" class="mini-btn">📖 圖鑑</button>
+      </div>
+    </div>
+
+    <!-- Battle Arena -->
+    <div id="arena-wrap">
+      <canvas id="game-canvas"></canvas>
+      <div id="white-flash"></div>
+      <div class="arena-hint">上下半場左右滑動閃身（1次移1道・冷卻0.35s）｜P1 鍵盤 A/D 或 ←/→</div>
+    </div>
+
+    <!-- Bottom P1 HUD -->
+    <div class="p1-zone" id="p1-zone">
+      <div class="hud-bar-row">
+        <span class="fighter-tag p1-tag">玩家 1 (P1)</span>
+        <div class="hp-track">
+          <div id="p1-hp-fill" class="hp-fill"></div>
+        </div>
+        <span id="p1-hp-text" class="hp-num">100</span>
+      </div>
+      <div class="skill-row" id="p1-skill-row"></div>
+    </div>
+
+    <!-- Setup & Plant Selection Modal -->
+    <div id="setup-modal" class="modal">
+      <div class="modal-card">
+        <h1>🌿 保安林閃身戰</h1>
+        <p>認識海岸保安林植物！每局 <strong>2 分鐘</strong> 比血量，全攻擊／控場／限制技能對決。</p>
+
+        <div class="mode-switch">
+          <button id="mode-ai-btn" class="mode-btn active">🤖 AI 練習模式</button>
+          <button id="mode-2p-btn" class="mode-btn">👥 雙人同屏對決</button>
+        </div>
+
+        <div id="picker-tabs" class="picker-tabs" style="display:none;">
+          <button id="tab-p1" class="picker-tab active p1">編輯 P1 植物（下方）</button>
+          <button id="tab-p2" class="picker-tab p2">編輯 P2 植物（上方）</button>
+        </div>
+
+        <div class="picker-status">
+          <span id="editing-side-text">目前挑選：P1 植物</span>
+          <span id="picked-count-text">已選 4 / 4 種</span>
+        </div>
+
+        <div id="plant-grid" class="plant-grid"></div>
+        <button id="start-match-btn" class="primary-btn">開始 2 分鐘對決</button>
+      </div>
+    </div>
+
+    <!-- Encyclopedia Modal -->
+    <div id="guide-modal" class="modal hidden">
+      <div class="modal-card">
+        <h2>🌱 13 種海岸保安林植物</h2>
+        <div id="guide-list"></div>
+        <button id="close-guide-btn" class="primary-btn">返回對戰</button>
+      </div>
+    </div>
+
+    <!-- Result Modal -->
+    <div id="result-modal" class="modal hidden">
+      <div class="modal-card">
+        <h2 id="result-title">時間到！</h2>
+        <p id="result-summary"></p>
+        <div id="result-fact" class="guide-item"></div>
+        <button id="play-again-btn" class="primary-btn">再戰一局</button>
+        <button id="change-plants-btn" class="secondary-btn">重新挑選植物</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const PLANTS = {
+        hibiscus: {
+          key: "hibiscus",
+          name: "黃槿",
+          role: "重擊",
+          skillName: "心葉重擊",
+          desc: "心形大葉衝擊波，逼迫換線造成 14 傷",
+          cd: 2.8,
+          color: "#40c057",
+          fact: "心形葉片耐鹽抗風，常站在海岸防風林第一線替後方植物擋風。"
+        },
+        casuarina: {
+          key: "casuarina",
+          name: "木麻黃",
+          role: "速射",
+          skillName: "破風針刺",
+          desc: "細長枝化作高速針刺，造成 13 傷",
+          cd: 2.3,
+          color: "#fcc419",
+          fact: "細長綠色小枝能切碎強勁海風、減少水分蒸散，是經典防風樹種。"
+        },
+        lumnitzera: {
+          key: "lumnitzera",
+          name: "欖李",
+          role: "鹽晶",
+          skillName: "鹽晶彈幕",
+          desc: "拋射海鹽結晶彈，干擾節奏造成 12 傷",
+          cd: 2.7,
+          color: "#e3fafc",
+          fact: "海岸與紅樹林伴生樹種，能適應高鹽分環境。"
+        },
+        pittosporum: {
+          key: "pittosporum",
+          name: "海桐花",
+          role: "黏液",
+          skillName: "紅籽黏彈",
+          desc: "留黏液區，禁錮閃身 1.4s 並造成 10 傷",
+          cd: 3.8,
+          color: "#ff6b6b",
+          fact: "果實裂開露出黏稠紅籽，容易黏附在鳥喙或動物身上協助傳播。"
+        },
+        pongamia: {
+          key: "pongamia",
+          name: "水黃皮",
+          role: "連擊",
+          skillName: "油莢連擊",
+          desc: "連續射出兩片油莢，每發 8 傷逼連閃",
+          cd: 3.2,
+          color: "#a9e34b",
+          fact: "耐鹽抗風，種子富含油脂，葉面翠綠有光澤。"
+        },
+        leucaena: {
+          key: "leucaena",
+          name: "銀合歡",
+          role: "干擾",
+          skillName: "毒他壓制",
+          desc: "釋放干擾霧氣，延緩對手技能冷卻 3.2s",
+          cd: 4.2,
+          color: "#cc5de8",
+          fact: "具毒他作用，會抑制周遭其他植物生長，是海岸常見外來樹種。"
+        },
+        dactyloctenium: {
+          key: "dactyloctenium",
+          name: "龍爪茅",
+          role: "絆腳",
+          skillName: "龍爪絆網",
+          desc: "在跑道布草根網，干擾橫向閃身 3.5s",
+          cd: 3.6,
+          color: "#8ce99a",
+          fact: "花序像龍爪，匍匐莖抓地力強，是海邊固沙先鋒草本。"
+        },
+        rhizophora: {
+          key: "rhizophora",
+          name: "紅海欖",
+          role: "空襲",
+          skillName: "胎生苗空襲",
+          desc: "預警後筆直插擊目標道，造成 18 傷",
+          cd: 4.4,
+          color: "#e8590c",
+          fact: "種子在母樹上就發芽成筆狀『胎生苗』，掉落時能直插泥灘定著。"
+        },
+        heliotropium: {
+          key: "heliotropium",
+          name: "白水木",
+          role: "閃光",
+          skillName: "銀光閃擊",
+          desc: "銀白絨毛強光閃擊，造成 11 傷與短暫致盲",
+          cd: 3.9,
+          color: "#ffffff",
+          fact: "葉面披覆銀白絨毛，能反射強光並減少水分蒸散。"
+        },
+        crinum: {
+          key: "crinum",
+          name: "文殊蘭",
+          role: "毒孢",
+          skillName: "毒液孢彈",
+          desc: "射出毒液孢彈，命中後追加 6 點持續傷",
+          cd: 3.5,
+          color: "#94d82d",
+          fact: "耐旱耐鹽的海岸大型草本，全株具生物鹼毒性。"
+        },
+        avicennia: {
+          key: "avicennia",
+          name: "海茄苳",
+          role: "氣根",
+          skillName: "氣根隆起",
+          desc: "預警後升起呼吸根突刺，造成 16 傷",
+          cd: 4.2,
+          color: "#63e6be",
+          fact: "在缺氧泥灘長出密集直立『呼吸根』，協助氣體交換與抓穩泥沙。"
+        },
+        terminalia: {
+          key: "terminalia",
+          name: "欖仁樹",
+          role: "漂流",
+          skillName: "漂流果旋擊",
+          desc: "果實隨氣流蛇行漂移飛出，造成 14 傷",
+          cd: 3.1,
+          color: "#f59f00",
+          fact: "果實有木質纖維與氣室，能隨海流漂流傳播，落葉前常轉紅。"
+        },
+        melaleuca: {
+          key: "melaleuca",
+          name: "白千層",
+          role: "氣浪",
+          skillName: "芳樟氣浪",
+          desc: "釋放寬幅氣浪波及相鄰跑道，造成 11 傷",
+          cd: 3.5,
+          color: "#66d9e8",
+          fact: "樹皮層層剝落如海綿，葉片含精油，揉碎有清新香氣。"
+        }
+      };
+
+      const ALL_KEYS = Object.keys(PLANTS);
+      const MATCH_DURATION = 120.0; // 2 分鐘
+      const DODGE_COOLDOWN = 0.35; // 閃身冷卻時間
+
+      let gameMode = "ai"; // "ai" | "2p"
+      let editingSide = "p1"; // "p1" | "p2"
+      let p1Loadout = ["hibiscus", "casuarina", "pittosporum", "lumnitzera"];
+      let p2Loadout = ["rhizophora", "avicennia", "heliotropium", "melaleuca"];
+
+      let voiceEnabled = true;
+      let audioCtx = null;
+      let speechUnlocked = false;
+      let lastSpeakAt = 0;
+
+      const canvas = document.getElementById("game-canvas");
+      const ctx = canvas.getContext("2d");
+      const arenaWrap = document.getElementById("arena-wrap");
+      const whiteFlash = document.getElementById("white-flash");
+
+      const p1HpFill = document.getElementById("p1-hp-fill");
+      const p2HpFill = document.getElementById("p2-hp-fill");
+      const p1HpText = document.getElementById("p1-hp-text");
+      const p2HpText = document.getElementById("p2-hp-text");
+      const p2Label = document.getElementById("p2-label");
+      const matchClock = document.getElementById("match-clock");
+      const voiceBtn = document.getElementById("voice-btn");
+      const p1SkillRow = document.getElementById("p1-skill-row");
+      const p2SkillRow = document.getElementById("p2-skill-row");
+
+      const setupModal = document.getElementById("setup-modal");
+      const guideModal = document.getElementById("guide-modal");
+      const resultModal = document.getElementById("result-modal");
+      const pickerTabs = document.getElementById("picker-tabs");
+      const editingSideText = document.getElementById("editing-side-text");
+      const pickedCountText = document.getElementById("picked-count-text");
+      const plantGrid = document.getElementById("plant-grid");
+
+      let width = 400;
+      let height = 500;
+      let laneCenters = [80, 200, 320];
+      let p1Y = 410;
+      let p2Y = 85;
+
+      let state = {
+        running: false,
+        paused: false,
+        timeLeft: MATCH_DURATION,
+        lastTs: 0,
+        shakeTimer: 0,
+        shakePower: 0,
+        p1: null,
+        p2: null,
+        projectiles: [], // 飛行彈道（木麻黃、黃槿、欖李、海桐花、水黃皮、文殊蘭、欖仁樹、白千層、白水木）
+        delayedStrikes: [], // 紅海欖胎生苗與海茄苳呼吸根：先預警再打擊
+        hazards: [], // 地面陷阱：海桐花黏液、龍爪茅草網、銀合歡毒霧
+        particles: [],
+        popups: []
+      };
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function unlockSpeech() {
+        if (!("speechSynthesis" in window)) return;
+        try {
+          if (!speechUnlocked) {
+            const u = new SpeechSynthesisUtterance(" ");
+            u.lang = "zh-TW";
+            u.volume = 0.01;
+            window.speechSynthesis.speak(u);
+            speechUnlocked = true;
+          }
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch (_) {}
+      }
+
+      function playTone(freq, dur = 0.12, type = "triangle", vol = 0.07) {
+        if (!voiceEnabled) return;
+        ensureAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+      }
+
+      function speakPlant(plantKey) {
+        const info = PLANTS[plantKey];
+        if (!info) return;
+        playTone(540 + (ALL_KEYS.indexOf(plantKey) % 5) * 55, 0.13, "triangle", 0.07);
+        if (!voiceEnabled || !("speechSynthesis" in window)) return;
+        const now = Date.now();
+        if (now - lastSpeakAt < 180) return;
+        lastSpeakAt = now;
+        try {
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+          const utter = new SpeechSynthesisUtterance(info.name);
+          utter.lang = "zh-TW";
+          utter.rate = 1.15;
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
+
+      function triggerWhiteFlash() {
+        whiteFlash.style.opacity = "0.96";
+        setTimeout(() => {
+          whiteFlash.style.opacity = "0";
+        }, 160);
+      }
+
+      function triggerShake(power = 5, duration = 0.16) {
+        state.shakePower = Math.max(state.shakePower, power);
+        state.shakeTimer = Math.max(state.shakeTimer, duration);
+      }
+
+      function addPopup(text, x, y, color = "#ffd43b", flip = false) {
+        state.popups.push({ text, x, y, timer: 0.95, color, flip });
+      }
+
+      function spawnParticles(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+          const spd = 40 + Math.random() * 105;
+          state.particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.35 + Math.random() * 0.25,
+            maxLife: 0.6,
+            color,
+            r: 2.8 + Math.random() * 2.8
+          });
+        }
+      }
+
+      // UI Setup & Picker
+      function updateModeUI() {
+        document.getElementById("mode-ai-btn").classList.toggle("active", gameMode === "ai");
+        document.getElementById("mode-2p-btn").classList.toggle("active", gameMode === "2p");
+        pickerTabs.style.display = gameMode === "2p" ? "grid" : "none";
+        if (gameMode === "ai") editingSide = "p1";
+        document.getElementById("tab-p1").classList.toggle("active", editingSide === "p1");
+        document.getElementById("tab-p2").classList.toggle("active", editingSide === "p2");
+        p2Label.textContent = gameMode === "ai" ? "對手 (AI)" : "玩家 2 (P2)";
+      }
+
+      function getCurrentEditingList() {
+        return editingSide === "p1" ? p1Loadout : p2Loadout;
+      }
+
+      function renderPicker() {
+        updateModeUI();
+        const list = getCurrentEditingList();
+        editingSideText.textContent = `目前挑選：${editingSide === "p1" ? "P1 植物" : "P2 植物"}`;
+        pickedCountText.textContent = `已選 ${list.length} / 4 種`;
+        plantGrid.innerHTML = "";
+
+        ALL_KEYS.forEach((key) => {
+          const p = PLANTS[key];
+          const sel = list.includes(key);
+          const card = document.createElement("div");
+          card.className = `p-card ${sel ? "selected" : ""}`;
+          card.innerHTML = `
+            <div class="p-card-head">
+              <span>${sel ? "✓ " : ""}${p.name}</span>
+              <span class="p-card-tag">${p.role}</span>
+            </div>
+            <div class="p-card-skill">${p.skillName}</div>
+            <div class="p-card-desc">${p.desc}</div>
+          `;
+          card.addEventListener("click", () => {
+            ensureAudio();
+            unlockSpeech();
+            const idx = list.indexOf(key);
+            if (idx >= 0) {
+              if (list.length > 1) {
+                list.splice(idx, 1);
+                playTone(400, 0.07, "sine", 0.05);
+              }
+            } else {
+              if (list.length >= 4) list.shift();
+              list.push(key);
+              speakPlant(key);
+            }
+            renderPicker();
+          });
+          plantGrid.appendChild(card);
+        });
+      }
+
+      function buildSkillRow(container, fighter, isP1) {
+        container.innerHTML = "";
+        fighter.skills.forEach((key) => {
+          const p = PLANTS[key];
+          const btn = document.createElement("button");
+          btn.className = "skill-btn";
+          btn.dataset.key = key;
+          btn.innerHTML = `
+            <span class="sname">${p.name}</span>
+            <span class="skind">${p.skillName}</span>
+            <div class="cd-mask"></div>
+          `;
+          btn.addEventListener("click", () => {
+            ensureAudio();
+            unlockSpeech();
+            castSkill(fighter, key);
+          });
+          container.appendChild(btn);
+        });
+      }
+
+      function createFighter(id, skills) {
+        const cooldowns = {};
+        ALL_KEYS.forEach((k) => { cooldowns[k] = 0; });
+        return {
+          id, // "p1" | "p2"
+          skills: [...skills],
+          hp: 100,
+          maxHp: 100,
+          lane: 1,
+          x: laneCenters[1],
+          y: id === "p1" ? p1Y : p2Y,
+          dodgeCd: 0,
+          invuln: 0,
+          rootTimer: 0,
+          poisonTimer: 0,
+          blindTimer: 0,
+          cooldowns,
+          aiTimer: 1.1
+        };
+      }
+
+      function resizeCanvas() {
+        const rect = arenaWrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = Math.max(260, rect.width);
+        height = Math.max(260, rect.height);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const margin = width * 0.17;
+        const usable = width - margin * 2;
+        laneCenters = [margin, margin + usable * 0.5, margin + usable];
+        p1Y = height - Math.max(54, height * 0.14);
+        p2Y = Math.max(54, height * 0.14);
+
+        if (state.p1) {
+          state.p1.y = p1Y;
+          state.p1.x = laneCenters[state.p1.lane];
+        }
+        if (state.p2) {
+          state.p2.y = p2Y;
+          state.p2.x = laneCenters[state.p2.lane];
+        }
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // 滑動閃身（一次只能滑 1 道，且有冷卻時間）
+      function swipeDodge(fighter, dir) {
+        if (!fighter || !state.running || state.paused) return false;
+        const isFlip = fighter.id === "p2";
+        if (fighter.dodgeCd > 0) {
+          if (fighter.id === "p1" || gameMode === "2p") {
+            addPopup("閃身冷卻中", fighter.x, fighter.y - 28, "#ffd43b", isFlip);
+          }
+          return false;
+        }
+        if (fighter.rootTimer > 0) {
+          if (fighter.id === "p1" || gameMode === "2p") {
+            addPopup("黏液定身中！", fighter.x, fighter.y - 28, "#ff8787", isFlip);
+          }
+          return false;
+        }
+
+        const nextLane = fighter.lane + dir;
+        if (nextLane < 0 || nextLane > 2) return false;
+
+        // 龍爪茅草網干擾（有一定機率絆住、無法換道）
+        const hasSnare = state.hazards.some(
+          (h) => h.kind === "snare" && h.targetId === fighter.id && h.lane === nextLane && h.timer > 0
+        );
+        if (hasSnare && Math.random() < 0.65) {
+          fighter.dodgeCd = DODGE_COOLDOWN * 0.8;
+          addPopup("龍爪草網絆住！", fighter.x, fighter.y - 32, "#8ce99a", isFlip);
+          playTone(230, 0.11, "sawtooth", 0.06);
+          return false;
+        }
+
+        fighter.lane = nextLane;
+        fighter.dodgeCd = DODGE_COOLDOWN;
+        fighter.invuln = 0.22;
+        playTone(390, 0.08, "sine", 0.05);
+        return true;
+      }
+
+      function castSkill(fighter, key) {
+        if (!fighter || !state.running || state.paused) return false;
+        if (fighter.cooldowns[key] > 0) return false;
+        const p = PLANTS[key];
+        if (!p) return false;
+
+        const target = fighter.id === "p1" ? state.p2 : state.p1;
+        const isFlip = fighter.id === "p2";
+
+        // 銀合歡毒霧延緩冷卻
+        const slowFactor = fighter.poisonTimer > 0 ? 1.35 : 1.0;
+        fighter.cooldowns[key] = p.cd * slowFactor;
+
+        speakPlant(key);
+        addPopup(`${p.name}！`, fighter.x, fighter.y + (isFlip ? 28 : -32), p.color, isFlip);
+
+        if (key === "rhizophora" || key === "avicennia") {
+          // 紅海欖胎生苗 & 海茄苳呼吸根：強化提前警示與反應時間（1.15 秒預警）
+          const targetLane = target ? target.lane : 1;
+          state.delayedStrikes.push({
+            ownerId: fighter.id,
+            targetId: target ? target.id : (fighter.id === "p1" ? "p2" : "p1"),
+            kind: key,
+            lane: targetLane,
+            warnTotal: 1.15,
+            warnLeft: 1.15,
+            damage: key === "rhizophora" ? 18 : 16
+          });
+        } else if (key === "pongamia") {
+          // 水黃皮連射兩發油莢
+          [0, -0.22].forEach((startProg) => {
+            state.projectiles.push({
+              ownerId: fighter.id,
+              kind: "pongamia",
+              lane: fighter.lane,
+              progress: startProg,
+              duration: 1.25,
+              warnTime: 0.42,
+              damage: 8,
+              wobble: 0
+            });
+          });
+        } else if (key === "melaleuca") {
+          // 白千層氣浪橫跨本道與相鄰跑道
+          const lanes = [fighter.lane];
+          if (fighter.lane > 0) lanes.push(fighter.lane - 1);
+          if (fighter.lane < 2) lanes.push(fighter.lane + 1);
+          lanes.forEach((l) => {
+            state.projectiles.push({
+              ownerId: fighter.id,
+              kind: "melaleuca",
+              lane: l,
+              progress: 0,
+              duration: 1.25,
+              warnTime: 0.45,
+              damage: 11,
+              wobble: 0
+            });
+          });
+        } else if (key === "dactyloctenium") {
+          // 龍爪茅草網放在對手當前跑道
+          const tLane = target ? target.lane : 1;
+          state.hazards.push({
+            kind: "snare",
+            ownerId: fighter.id,
+            targetId: target ? target.id : "p2",
+            lane: tLane,
+            timer: 3.6,
+            maxTimer: 3.6
+          });
+        } else if (key === "leucaena") {
+          // 銀合歡毒他干擾對手
+          if (target) {
+            target.poisonTimer = 3.2;
+            addPopup("毒他干擾！", target.x, target.y + (target.id === "p2" ? 28 : -32), "#cc5de8", target.id === "p2");
+          }
+        } else {
+          // 黃槿、木麻黃、欖李、海桐花、白水木、文殊蘭、欖仁樹
+          state.projectiles.push({
+            ownerId: fighter.id,
+            kind: key,
+            lane: fighter.lane,
+            progress: 0,
+            duration: key === "casuarina" ? 1.05 : 1.25,
+            warnTime: 0.45,
+            damage: p.cd ? (
+              key === "casuarina" ? 13 :
+              key === "hibiscus" ? 14 :
+              key === "lumnitzera" ? 12 :
+              key === "pittosporum" ? 10 :
+              key === "heliotropium" ? 11 :
+              key === "crinum" ? 11 :
+              key === "terminalia" ? 14 : 12
+            ) : 12,
+            wobble: key === "terminalia" ? 1 : 0
+          });
+        }
+        return true;
+      }
+
+      function applyDamage(defender, attacker, dmg, kind) {
+        if (!defender || defender.invuln > 0) return;
+        const isFlip = defender.id === "p2";
+        defender.hp = Math.max(0, defender.hp - dmg);
+        defender.invuln = 0.22;
+
+        const pInfo = PLANTS[kind] || PLANTS.casuarina;
+        addPopup(`-${dmg}`, defender.x, defender.y + (isFlip ? 26 : -30), "#ff8787", isFlip);
+        spawnParticles(defender.x, defender.y, pInfo.color, 12);
+        triggerShake(kind === "rhizophora" || kind === "avicennia" ? 7 : 4.5, 0.16);
+        playTone(195, 0.14, "sawtooth", 0.07);
+
+        if (kind === "pittosporum") {
+          defender.rootTimer = 1.4;
+          state.hazards.push({
+            kind: "sludge",
+            ownerId: attacker ? attacker.id : "p1",
+            targetId: defender.id,
+            lane: defender.lane,
+            timer: 3.2,
+            maxTimer: 3.2
+          });
+          addPopup("紅籽黏液定身！", defender.x, defender.y + (isFlip ? 44 : -48), "#ff6b6b", isFlip);
+        } else if (kind === "heliotropium") {
+          defender.blindTimer = 0.9;
+          triggerWhiteFlash();
+          addPopup("銀光閃擊！", defender.x, defender.y + (isFlip ? 44 : -48), "#ffffff", isFlip);
+        } else if (kind === "crinum") {
+          defender.hp = Math.max(0, defender.hp - 6);
+          addPopup("毒液追加 -6", defender.x, defender.y + (isFlip ? 44 : -48), "#94d82d", isFlip);
+        }
+      }
+
+      function updateAI(dt) {
+        if (gameMode !== "ai") return;
+        const ai = state.p2;
+        const p1 = state.p1;
+        if (!ai || !p1) return;
+
+        ai.aiTimer -= dt;
+        if (ai.aiTimer > 0) return;
+        ai.aiTimer = 1.15 + Math.random() * 0.7;
+
+        // 躲避靠近的彈道或即將落下的紅海欖/海茄苳
+        const dangerLane =
+          state.projectiles.some((pr) => pr.ownerId === "p1" && pr.lane === ai.lane && pr.progress > 0.35) ||
+          state.delayedStrikes.some((ds) => ds.ownerId === "p1" && ds.lane === ai.lane && ds.warnLeft < 0.7);
+
+        if (dangerLane && ai.dodgeCd <= 0 && ai.rootTimer <= 0) {
+          const dirs = [-1, 1].sort(() => Math.random() - 0.5);
+          for (const d of dirs) {
+            if (swipeDodge(ai, d)) return;
+          }
+        }
+
+        const ready = ai.skills.filter((k) => ai.cooldowns[k] <= 0);
+        if (ready.length > 0 && Math.random() < 0.7) {
+          const pick = ready[Math.floor(Math.random() * ready.length)];
+          castSkill(ai, pick);
+          return;
+        }
+
+        if (ai.dodgeCd <= 0 && ai.rootTimer <= 0 && Math.random() < 0.45) {
+          const dir = p1.lane > ai.lane ? 1 : p1.lane < ai.lane ? -1 : (Math.random() < 0.5 ? -1 : 1);
+          swipeDodge(ai, dir);
+        }
+      }
+
+      function updateHUD() {
+        if (!state.p1 || !state.p2) return;
+        p1HpFill.style.width = `${Math.max(0, (state.p1.hp / state.p1.maxHp) * 100)}%`;
+        p2HpFill.style.width = `${Math.max(0, (state.p2.hp / state.p2.maxHp) * 100)}%`;
+        p1HpText.textContent = Math.ceil(state.p1.hp);
+        p2HpText.textContent = Math.ceil(state.p2.hp);
+
+        const sec = Math.max(0, Math.ceil(state.timeLeft));
+        const m = String(Math.floor(sec / 60)).padStart(2, "0");
+        const s = String(sec % 60).padStart(2, "0");
+        matchClock.textContent = `⏱ ${m}:${s}`;
+
+        const syncRow = (row, fighter) => {
+          row.querySelectorAll(".skill-btn").forEach((btn) => {
+            const k = btn.dataset.key;
+            const cd = fighter.cooldowns[k] || 0;
+            const maxCd = (PLANTS[k] && PLANTS[k].cd) || 3;
+            const mask = btn.querySelector(".cd-mask");
+            if (cd > 0) {
+              btn.disabled = true;
+              mask.style.height = `${Math.min(100, (cd / maxCd) * 100)}%`;
+              mask.textContent = cd.toFixed(1);
+            } else {
+              btn.disabled = false;
+              mask.style.height = "0%";
+              mask.textContent = "";
+            }
+          });
+        };
+
+        syncRow(p1SkillRow, state.p1);
+        syncRow(p2SkillRow, state.p2);
+      }
+
+      function finishMatch(reasonText) {
+        state.running = false;
+        const p1Hp = Math.ceil(state.p1.hp);
+        const p2Hp = Math.ceil(state.p2.hp);
+        const titleEl = document.getElementById("result-title");
+        const sumEl = document.getElementById("result-summary");
+        const factEl = document.getElementById("result-fact");
+
+        if (p1Hp > p2Hp) {
+          titleEl.textContent = "🏆 P1 獲得勝利！";
+        } else if (p2Hp > p1Hp) {
+          titleEl.textContent = gameMode === "ai" ? "🌿 AI 勝出！" : "🏆 P2 獲得勝利！";
+        } else {
+          titleEl.textContent = "🤝 勢均力敵平手！";
+        }
+
+        sumEl.textContent = `${reasonText}｜P1 剩餘 ${p1Hp} 血 vs ${gameMode === "ai" ? "AI" : "P2"} 剩餘 ${p2Hp} 血`;
+
+        const sampleKey = p1Loadout[Math.floor(Math.random() * p1Loadout.length)];
+        const samplePlant = PLANTS[sampleKey];
+        factEl.innerHTML = `<strong>🌱 植物小知識：${samplePlant.name}</strong><p>${samplePlant.fact}</p>`;
+        resultModal.classList.remove("hidden");
+      }
+
+      function update(dt) {
+        if (!state.running || state.paused) return;
+
+        state.timeLeft -= dt;
+        if (state.timeLeft <= 0) {
+          state.timeLeft = 0;
+          updateHUD();
+          finishMatch("兩分鐘時間到");
+          return;
+        }
+
+        if (state.shakeTimer > 0) {
+          state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+        }
+
+        [state.p1, state.p2].forEach((f) => {
+          if (!f) return;
+          if (f.dodgeCd > 0) f.dodgeCd = Math.max(0, f.dodgeCd - dt);
+          if (f.invuln > 0) f.invuln = Math.max(0, f.invuln - dt);
+          if (f.rootTimer > 0) f.rootTimer = Math.max(0, f.rootTimer - dt);
+          if (f.poisonTimer > 0) f.poisonTimer = Math.max(0, f.poisonTimer - dt);
+          if (f.blindTimer > 0) f.blindTimer = Math.max(0, f.blindTimer - dt);
+
+          for (const k of Object.keys(f.cooldowns)) {
+            if (f.cooldowns[k] > 0) {
+              f.cooldowns[k] = Math.max(0, f.cooldowns[k] - dt);
+            }
+          }
+
+          f.x += (laneCenters[f.lane] - f.x) * Math.min(1, dt * 20);
+        });
+
+        updateAI(dt);
+
+        // 更新地面陷阱
+        for (let i = state.hazards.length - 1; i >= 0; i--) {
+          state.hazards[i].timer -= dt;
+          if (state.hazards[i].timer <= 0) state.hazards.splice(i, 1);
+        }
+
+        // 更新紅海欖與海茄苳延遲警示打擊
+        for (let i = state.delayedStrikes.length - 1; i >= 0; i--) {
+          const ds = state.delayedStrikes[i];
+          ds.warnLeft -= dt;
+          if (ds.warnLeft <= 0) {
+            const def = ds.ownerId === "p1" ? state.p2 : state.p1;
+            const atk = ds.ownerId === "p1" ? state.p1 : state.p2;
+            const tx = laneCenters[ds.lane];
+            const ty = def ? def.y : (ds.ownerId === "p1" ? p2Y : p1Y);
+            spawnParticles(tx, ty, PLANTS[ds.kind].color, 14);
+            if (def && def.lane === ds.lane) {
+              applyDamage(def, atk, ds.damage, ds.kind);
+            }
+            state.delayedStrikes.splice(i, 1);
+          }
+        }
+
+        // 更新彈道（近慢遠快）
+        for (let i = state.projectiles.length - 1; i >= 0; i--) {
+          const pr = state.projectiles[i];
+          if (pr.progress < 0) {
+            pr.progress += dt / pr.duration;
+            continue;
+          }
+          if (pr.warnTime > 0) {
+            pr.warnTime -= dt;
+            continue;
+          }
+
+          pr.progress += dt / pr.duration;
+          const eased = Math.pow(Math.min(1, pr.progress), 1.65);
+          const startY = pr.ownerId === "p1" ? p1Y - 18 : p2Y + 18;
+          const endY = pr.ownerId === "p1" ? p2Y : p1Y;
+          const curY = startY + (endY - startY) * eased;
+
+          const def = pr.ownerId === "p1" ? state.p2 : state.p1;
+          const atk = pr.ownerId === "p1" ? state.p1 : state.p2;
+
+          if (def && def.lane === pr.lane && Math.abs(curY - def.y) < 24) {
+            applyDamage(def, atk, pr.damage, pr.kind);
+            state.projectiles.splice(i, 1);
+            continue;
+          }
+
+          if (pr.progress >= 1) {
+            state.projectiles.splice(i, 1);
+          }
+        }
+
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.life -= dt;
+          if (pt.life <= 0) state.particles.splice(i, 1);
+        }
+
+        for (let i = state.popups.length - 1; i >= 0; i--) {
+          const pop = state.popups[i];
+          pop.y += (pop.flip ? 22 : -22) * dt;
+          pop.timer -= dt;
+          if (pop.timer <= 0) state.popups.splice(i, 1);
+        }
+
+        updateHUD();
+
+        if (state.p1.hp <= 0 || state.p2.hp <= 0) {
+          finishMatch("血量歸零");
+        }
+      }
+
+      // 繪製具象化植物器官彈道
+      function drawProjectile(pr) {
+        if (pr.progress < 0 || pr.warnTime > 0) return;
+        const eased = Math.pow(Math.min(1, pr.progress), 1.65);
+        const startY = pr.ownerId === "p1" ? p1Y - 18 : p2Y + 18;
+        const endY = pr.ownerId === "p1" ? p2Y : p1Y;
+        const y = startY + (endY - startY) * eased;
+        const dir = pr.ownerId === "p1" ? -1 : 1;
+        const sway = pr.wobble ? Math.sin(pr.progress * Math.PI * 5) * 14 : 0;
+        const x = laneCenters[pr.lane] + sway;
+
+        ctx.save();
+        ctx.translate(x, y);
+        if (dir === 1) ctx.scale(1, -1);
+
+        if (pr.kind === "hibiscus") {
+          // 黃槿心形葉
+          ctx.fillStyle = "#40c057";
+          ctx.beginPath();
+          ctx.moveTo(0, 10);
+          ctx.bezierCurveTo(-15, 0, -14, -12, 0, -5);
+          ctx.bezierCurveTo(14, -12, 15, 0, 0, 10);
+          ctx.fill();
+        } else if (pr.kind === "casuarina") {
+          // 木麻黃細長針刺 + 風切線
+          ctx.strokeStyle = "#fcc419";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(0, 12);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(255,255,255,0.6)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(-6, 4);
+          ctx.lineTo(-6, 16);
+          ctx.moveTo(6, 4);
+          ctx.lineTo(6, 16);
+          ctx.stroke();
+        } else if (pr.kind === "lumnitzera") {
+          // 欖李六角海鹽晶體
+          ctx.fillStyle = "#e3fafc";
+          ctx.strokeStyle = "#3bc9db";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i;
+            const px = Math.cos(a) * 9;
+            const py = Math.sin(a) * 9;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (pr.kind === "pittosporum") {
+          // 海桐花裂開果殼與紅籽
+          ctx.fillStyle = "#f59f00";
+          ctx.beginPath();
+          ctx.arc(0, 0, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fa5252";
+          ctx.beginPath();
+          ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pr.kind === "pongamia") {
+          // 水黃皮扁豆莢
+          ctx.fillStyle = "#a9e34b";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 6, 12, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pr.kind === "melaleuca") {
+          // 白千層氣浪弧線
+          ctx.strokeStyle = "#66d9e8";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        } else if (pr.kind === "terminalia") {
+          // 欖仁樹扁果實
+          ctx.fillStyle = "#f59f00";
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 7, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (pr.kind === "crinum") {
+          // 文殊蘭星芒花彈
+          ctx.fillStyle = "#94d82d";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // 白水木銀白絨毛彈
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 繪製雙色＋方向箭頭的攻擊預警線
+      function drawWarningLine(lane, isP1Attack, intensity = 0.65) {
+        const cx = laneCenters[lane];
+        ctx.save();
+        ctx.strokeStyle = isP1Attack
+          ? `rgba(77, 171, 247, ${intensity})`
+          : `rgba(255, 107, 107, ${intensity})`;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.moveTo(cx, p2Y);
+        ctx.lineTo(cx, p1Y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 中央方向箭頭：P1 向上箭頭，P2 向下箭頭
+        const midY = (p1Y + p2Y) * 0.5;
+        ctx.fillStyle = isP1Attack ? "#74c0fc" : "#ff8787";
+        ctx.beginPath();
+        if (isP1Attack) {
+          ctx.moveTo(cx, midY - 11);
+          ctx.lineTo(cx - 8, midY + 4);
+          ctx.lineTo(cx + 8, midY + 4);
+        } else {
+          ctx.moveTo(cx, midY + 11);
+          ctx.lineTo(cx - 8, midY - 4);
+          ctx.lineTo(cx + 8, midY - 4);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawFighter(f) {
+        if (!f) return;
+        const blinkSkip = f.invuln > 0 && Math.floor(f.invuln * 24) % 2 === 0;
+        if (blinkSkip) return;
+
+        const isP1 = f.id === "p1";
+        ctx.save();
+
+        // 閃身冷卻外環提示
+        if (f.dodgeCd > 0) {
+          ctx.strokeStyle = "rgba(255, 212, 59, 0.7)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, 26, 0, Math.PI * 2 * (1 - f.dodgeCd / DODGE_COOLDOWN));
+          ctx.stroke();
+        }
+
+        // 黏液定身框
+        if (f.rootTimer > 0) {
+          ctx.strokeStyle = "#ff4d6d";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(f.x - 23, f.y - 23, 46, 46);
+        }
+
+        // 角色本體
+        ctx.fillStyle = isP1 ? "#4dabf7" : "#ff6b6b";
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#061915";
+        ctx.stroke();
+
+        // 頭頂小葉片裝飾
+        ctx.fillStyle = "#51cf66";
+        ctx.beginPath();
+        ctx.ellipse(f.x, f.y - 21, 7, 4, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#061814";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(isP1 ? "P1" : (gameMode === "ai" ? "AI" : "P2"), f.x, f.y);
+
+        ctx.restore();
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.save();
+        if (state.shakeTimer > 0) {
+          const dx = (Math.random() - 0.5) * state.shakePower * 2;
+          const dy = (Math.random() - 0.5) * state.shakePower * 2;
+          ctx.translate(dx, dy);
+        }
+
+        // 海岸沙灘三跑道與防風定沙分隔線
+        const laneW = Math.min(88, width * 0.24);
+        laneCenters.forEach((cx, idx) => {
+          ctx.fillStyle = idx % 2 === 0 ? "rgba(233, 216, 166, 0.10)" : "rgba(233, 216, 166, 0.16)";
+          ctx.fillRect(cx - laneW / 2, 0, laneW, height);
+
+          ctx.strokeStyle = "rgba(150, 242, 215, 0.16)";
+          ctx.setLineDash([5, 6]);
+          ctx.beginPath();
+          ctx.moveTo(cx, 0);
+          ctx.lineTo(cx, height);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
+
+        // 地面陷阱（海桐花黏液 / 龍爪茅草網）
+        state.hazards.forEach((h) => {
+          const cx = laneCenters[h.lane];
+          const targetObj = h.targetId === "p1" ? state.p1 : state.p2;
+          const ty = targetObj ? targetObj.y : (h.targetId === "p1" ? p1Y : p2Y);
+          ctx.save();
+          if (h.kind === "sludge") {
+            ctx.fillStyle = "rgba(255, 107, 107, 0.42)";
+            ctx.beginPath();
+            ctx.ellipse(cx, ty, 24, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = "#8ce99a";
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(cx - 22, ty - 11, 44, 22);
+          }
+          ctx.restore();
+        });
+
+        // 紅海欖 / 海茄苳強化警示框
+        state.delayedStrikes.forEach((ds) => {
+          const cx = laneCenters[ds.lane];
+          const isP1Attack = ds.ownerId === "p1";
+          const ty = isP1Attack ? p2Y : p1Y;
+          const progressRatio = 1 - ds.warnLeft / ds.warnTotal;
+          drawWarningLine(ds.lane, isP1Attack, 0.78);
+
+          ctx.save();
+          ctx.strokeStyle = ds.kind === "rhizophora" ? "#ff922b" : "#63e6be";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(cx - 24, ty - 24, 48, 48);
+
+          // 縮圈進度提示
+          const boxSize = Math.max(8, 44 * (1 - progressRatio * 0.7));
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cx - boxSize / 2, ty - boxSize / 2, boxSize, boxSize);
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold 11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(ds.kind === "rhizophora" ? "胎生苗!" : "氣根!", cx, ty - 30);
+          ctx.restore();
+        });
+
+        // 飛行彈道雙色＋箭頭預警線
+        state.projectiles.forEach((pr) => {
+          if (pr.progress >= 0 && pr.warnTime > 0) {
+            drawWarningLine(pr.lane, pr.ownerId === "p1", 0.65);
+          }
+        });
+
+        // 飛行彈道本體
+        state.projectiles.forEach(drawProjectile);
+
+        drawFighter(state.p2);
+        drawFighter(state.p1);
+
+        // 粒子
+        state.particles.forEach((pt) => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+
+        // 浮動文字
+        state.popups.forEach((pop) => {
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, pop.timer * 1.4);
+          ctx.translate(pop.x, pop.y);
+          if (pop.flip) ctx.rotate(Math.PI);
+          ctx.font = "bold 13px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#051713";
+          ctx.fillText(pop.text, 1, 1);
+          ctx.fillStyle = pop.color;
+          ctx.fillText(pop.text, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      function loop(ts) {
+        if (!state.lastTs) state.lastTs = ts;
+        const dt = Math.min(0.05, (ts - state.lastTs) / 1000);
+        state.lastTs = ts;
+
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      function startMatch() {
+        resizeCanvas();
+        state.p1 = createFighter("p1", p1Loadout);
+        state.p2 = createFighter("p2", gameMode === "ai" ? ALL_KEYS : p2Loadout);
+        buildSkillRow(p1SkillRow, state.p1, true);
+        buildSkillRow(p2SkillRow, state.p2, false);
+
+        state.projectiles = [];
+        state.delayedStrikes = [];
+        state.hazards = [];
+        state.particles = [];
+        state.popups = [];
+        state.timeLeft = MATCH_DURATION;
+        state.paused = false;
+        state.running = true;
+
+        setupModal.classList.add("hidden");
+        resultModal.classList.add("hidden");
+        guideModal.classList.add("hidden");
+        updateHUD();
+      }
+
+      // 滑動手勢：上下半場各自獨立判斷左右滑動，每次只移 1 道
+      const activeTouches = new Map();
+
+      arenaWrap.addEventListener("touchstart", (e) => {
+        for (const t of e.changedTouches) {
+          const rect = arenaWrap.getBoundingClientRect();
+          const relY = t.clientY - rect.top;
+          const zone = relY >= rect.height * 0.5 ? "p1" : "p2";
+          activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY, zone });
+        }
+      }, { passive: true });
+
+      arenaWrap.addEventListener("touchend", (e) => {
+        for (const t of e.changedTouches) {
+          const start = activeTouches.get(t.identifier);
+          if (!start) continue;
+          const dx = t.clientX - start.x;
+          const dy = t.clientY - start.y;
+          if (Math.abs(dx) > 18 && Math.abs(dx) >= Math.abs(dy) * 0.75) {
+            const dir = dx > 0 ? 1 : -1;
+            if (start.zone === "p1") {
+              swipeDodge(state.p1, dir);
+            } else if (gameMode === "2p") {
+              // P2 畫面旋轉 180 度，滑動方向與視覺左右一致
+              swipeDodge(state.p2, dir);
+            }
+          }
+          activeTouches.delete(t.identifier);
+        }
+      }, { passive: true });
+
+      // 滑鼠拖曳滑動支援（方便桌面測試滑動閃身）
+      let mouseDrag = null;
+      arenaWrap.addEventListener("mousedown", (e) => {
+        const rect = arenaWrap.getBoundingClientRect();
+        const zone = (e.clientY - rect.top) >= rect.height * 0.5 ? "p1" : "p2";
+        mouseDrag = { x: e.clientX, y: e.clientY, zone };
+      });
+
+      window.addEventListener("mouseup", (e) => {
+        if (!mouseDrag) return;
+        const dx = e.clientX - mouseDrag.x;
+        const dy = e.clientY - mouseDrag.y;
+        if (Math.abs(dx) > 18 && Math.abs(dx) >= Math.abs(dy) * 0.75) {
+          const dir = dx > 0 ? 1 : -1;
+          if (mouseDrag.zone === "p1") swipeDodge(state.p1, dir);
+          else if (gameMode === "2p") swipeDodge(state.p2, dir);
+        }
+        mouseDrag = null;
+      });
+
+      // 鍵盤操作（P1: A/D 或 ←/→ 閃身，1-4 施放；2P 模式下 P2 可用 J/L 閃身，7-0 施放）
+      window.addEventListener("keydown", (e) => {
+        if (!state.running || state.paused) return;
+        const k = e.key.toLowerCase();
+        if (k === "arrowleft" || k === "a") swipeDodge(state.p1, -1);
+        else if (k === "arrowright" || k === "d") swipeDodge(state.p1, 1);
+        else if (["1", "2", "3", "4"].includes(k)) {
+          const sKey = state.p1.skills[parseInt(k, 10) - 1];
+          if (sKey) castSkill(state.p1, sKey);
+        } else if (gameMode === "2p") {
+          if (k === "j") swipeDodge(state.p2, -1);
+          else if (k === "l") swipeDodge(state.p2, 1);
+          else if (["7", "8", "9", "0"].includes(k)) {
+            const mapIdx = { "7": 0, "8": 1, "9": 2, "0": 3 };
+            const sKey = state.p2.skills[mapIdx[k]];
+            if (sKey) castSkill(state.p2, sKey);
+          }
+        }
+      });
+
+      // 按鈕事件
+      document.getElementById("mode-ai-btn").addEventListener("click", () => {
+        gameMode = "ai";
+        editingSide = "p1";
+        renderPicker();
+      });
+
+      document.getElementById("mode-2p-btn").addEventListener("click", () => {
+        gameMode = "2p";
+        renderPicker();
+      });
+
+      document.getElementById("tab-p1").addEventListener("click", () => {
+        editingSide = "p1";
+        renderPicker();
+      });
+
+      document.getElementById("tab-p2").addEventListener("click", () => {
+        editingSide = "p2";
+        renderPicker();
+      });
+
+      document.getElementById("start-match-btn").addEventListener("click", () => {
+        ensureAudio();
+        unlockSpeech();
+        startMatch();
+      });
+
+      document.getElementById("play-again-btn").addEventListener("click", () => {
+        ensureAudio();
+        unlockSpeech();
+        startMatch();
+      });
+
+      document.getElementById("change-plants-btn").addEventListener("click", () => {
+        resultModal.classList.add("hidden");
+        renderPicker();
+        setupModal.classList.remove("hidden");
+      });
+
+      document.getElementById("reselect-btn").addEventListener("click", () => {
+        state.running = false;
+        renderPicker();
+        setupModal.classList.remove("hidden");
+      });
+
+      document.getElementById("guide-btn").addEventListener("click", () => {
+        state.paused = true;
+        const listEl = document.getElementById("guide-list");
+        listEl.innerHTML = "";
+        ALL_KEYS.forEach((k) => {
+          const p = PLANTS[k];
+          const div = document.createElement("div");
+          div.className = "guide-item";
+          div.innerHTML = `<strong>${p.name}</strong><span class="sub">【${p.role}】${p.skillName}</span><p>${p.desc}。${p.fact}</p>`;
+          listEl.appendChild(div);
+        });
+        guideModal.classList.remove("hidden");
+      });
+
+      document.getElementById("close-guide-btn").addEventListener("click", () => {
+        guideModal.classList.add("hidden");
+        state.paused = false;
+      });
+
+      voiceBtn.addEventListener("click", () => {
+        voiceEnabled = !voiceEnabled;
+        voiceBtn.textContent = voiceEnabled ? "🔊 語音開" : "🔇 語音關";
+        voiceBtn.classList.toggle("muted", !voiceEnabled);
+        if (voiceEnabled) {
+          ensureAudio();
+          unlockSpeech();
+          playTone(580, 0.1, "triangle", 0.06);
+        }
+      });
+
+      // 初始化
+      renderPicker();
+      resizeCanvas();
+      state.p1 = createFighter("p1", p1Loadout);
+      state.p2 = createFighter("p2", p2Loadout);
+      buildSkillRow(p1SkillRow, state.p1, true);
+      buildSkillRow(p2SkillRow, state.p2, false);
+      updateHUD();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

@@ -44,6 +44,10 @@ const shortCues: Record<string, string> = {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="12" width="4" height="7" rx="1.8" /><rect x="17" y="12" width="4" height="7" rx="1.8" /></svg>
             聽植物介紹
           </a>
+          <a class="open-arena" href={sitePath('fight/')} aria-label="進入好美里海岸擂台，開始雙人植物格鬥">
+            <span aria-hidden="true">VS</span>
+            雙人植物擂台
+          </a>
         </div>
       </div>
     </section>
@@ -74,10 +78,15 @@ const shortCues: Record<string, string> = {
     <section class="forest-challenge" aria-labelledby="forest-challenge-title">
       <div class="challenge-copy">
         <h2 id="forest-challenge-title">好美里閃身戰</h2>
-        <p>滑動換線，跟四種步道植物一起守住防風林。</p>
-        <a class="challenge-link" href={sitePath('game/')}>
-          開始守林挑戰 <span aria-hidden="true">→</span>
-        </a>
+        <p>滑動換線，跟四種步道植物一起守林；也可選植物進行 AI 練習或雙人對決。</p>
+        <div class="challenge-actions">
+          <a class="challenge-link" href={sitePath('game/')}>
+            單人守林挑戰 <span aria-hidden="true">→</span>
+          </a>
+          <a class="challenge-link challenge-link--secondary" href={sitePath('game/duel/')} aria-label="開啟保安林閃身戰 AI 練習與雙人同屏對決">
+            AI／雙人對決 <span aria-hidden="true">→</span>
+          </a>
+        </div>
       </div>
       <img src={sitePath('game-art/casuarina.svg')} alt="" loading="lazy" width="600" height="320" />
     </section>
@@ -172,8 +181,11 @@ const shortCues: Record<string, string> = {
   }
   .open-map::after { position: absolute; z-index: 1; inset: 0; content: ''; }
   .cover-actions .open-audio { position: relative; z-index: 2; background: #28403c; color: #eaf9ef; }
+  .cover-actions .open-arena { position: relative; z-index: 2; color: #172033; background: #ffd35f; }
   .open-map:hover { background: #a9f9e1; }
   .cover-actions .open-audio:hover { background: #35544e; }
+  .cover-actions .open-arena:hover { background: #ffe18a; }
+  .open-arena span { display: inline-grid; min-width: 27px; min-height: 23px; place-items: center; color: #fff4cf; background: #213452; font: 900 .65rem/1 var(--display); letter-spacing: .05em; }
 
   .stop-shelf { padding: clamp(14px, 2vw, 32px) var(--gutter) 0; }
   .shelf-heading, .trail-game { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
@@ -247,6 +259,7 @@ const shortCues: Record<string, string> = {
   .challenge-copy { align-self: center; padding: clamp(18px, 3.5vw, 42px); }
   .challenge-copy h2 { margin: 0; font: 750 clamp(1.5rem, 3.3vw, 2.625rem)/1.16 var(--body); }
   .challenge-copy p { margin: 8px 0 15px; color: #d1e4d9; }
+  .challenge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   .challenge-link {
     display: inline-flex;
     align-items: center;
@@ -260,6 +273,8 @@ const shortCues: Record<string, string> = {
     text-decoration: none;
   }
   .challenge-link:hover { color: var(--night); background: #b2ffe3; }
+  .challenge-link--secondary { border: 1px solid #8bd9bd; color: var(--paper); background: transparent; }
+  .challenge-link--secondary:hover { color: var(--night); background: #b2ffe3; }
   .forest-challenge img { display: block; width: 100%; height: 100%; max-height: 220px; object-fit: cover; }
   .trail-game {
     justify-content: start;

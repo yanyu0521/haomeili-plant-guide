@@ -1,0 +1,23 @@
+{
+  "generator": "OpenAI built-in image_gen",
+  "sourceAsset": "exec-0e3cfae9-83a6-413a-810c-e4343031c8e5.png",
+  "plantSlug": "terminalia-catappa",
+  "layout": "4 columns × 4 rows; transparent RGBA PNG; bottom-center foot anchor",
+  "rowMap": {
+    "1": "idle and leaf sway",
+    "2": "alternating run poses",
+    "3": "branch jab, falling-leaf slash, fruit ram, recovery",
+    "4": "high fruit throw, release, umbrella-crown leaf vortex, guarded finish"
+  },
+  "prompt": "Original 4x4 transparent pixel-art sprite atlas for Terminalia catappa with layered umbrella crown, green and autumn leaves, fibrous fruit; idle, run, three strikes, fruit throw and leaf vortex.",
+  "sourceFile": "artifacts/plant-fight/originals/fight-art/terminalia-sheet-m4c.png",
+  "outputFile": "terminalia-sheet-m4c.webp",
+  "conversion": {
+    "format": "WebP",
+    "encoder": "Sharp 0.35.5 / libwebp 1.6.0",
+    "quality": 95,
+    "alphaQuality": 100,
+    "effort": 3,
+    "purpose": "保留像素角色與透明邊緣的發布用圖集；原始 PNG 與生成 prompt 保存在 artifacts。"
+  }
+}
