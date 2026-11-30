@@ -56,7 +56,9 @@ function homeFeaturedSlugs(content) {
 }
 assert.deepEqual(homeFeaturedSlugs(home),published.slice(0,3).map((p)=>p.slug),'首頁精選點位順序錯誤');
 assert(home.includes(`aria-label="瀏覽全部 ${published.length} 個植物導覽點"`),'首頁植物總數錯誤');
-assert(findLinks(home).includes(`${base}fight/`), '首頁缺少植鬥擂台入口');
+const arenaEntry = home.match(/<section\b[^>]*id="plant-arena-entry"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? '';
+assert(findLinks(arenaEntry).includes(`${base}fight/`), '首頁底部缺少植鬥擂台入口');
+assert.equal(findLinks(home).filter(href => href === `${base}fight/`).length, 1, '首頁只應在底部保留擂台入口');
 assert(findLinks(home).includes(`${base}game/duel/`), '首頁缺少保安林閃身戰 AI／雙人對決入口');
 assert(findLinks(home).includes('https://haomeili-game.angela950730.workers.dev/'), '首頁缺少岸全第一入口');
 checkDirectory(list);

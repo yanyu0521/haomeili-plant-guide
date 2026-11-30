@@ -44,10 +44,6 @@ const shortCues: Record<string, string> = {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="12" width="4" height="7" rx="1.8" /><rect x="17" y="12" width="4" height="7" rx="1.8" /></svg>
             聽植物介紹
           </a>
-          <a class="open-arena" href={sitePath('fight/')} aria-label="進入好美里海岸擂台，開始雙人植物格鬥">
-            <span aria-hidden="true">VS</span>
-            雙人植物擂台
-          </a>
         </div>
       </div>
     </section>
@@ -97,6 +93,15 @@ const shortCues: Record<string, string> = {
         <p>用桌遊認識海岸風險</p>
       </div>
       <a class="shelf-link" href="https://haomeili-game.angela950730.workers.dev/" target="_blank" rel="noopener noreferrer">開始遊戲 <span aria-hidden="true">↗</span></a>
+    </section>
+
+    <section class="trail-game trail-game--arena" id="plant-arena-entry" aria-labelledby="plant-arena-title">
+      <span class="game-symbol" aria-hidden="true">VS</span>
+      <div class="game-copy">
+        <h2 id="plant-arena-title">植鬥・好美里海岸擂台</h2>
+        <p>15 位植物鬥士，支援雙人對戰與單人練習。</p>
+      </div>
+      <a class="shelf-link" href={sitePath('fight/')}>進入擂台 <span aria-hidden="true">→</span></a>
     </section>
   </div>
 </BaseLayout>
@@ -178,11 +183,8 @@ const shortCues: Record<string, string> = {
   }
   .open-map::after { position: absolute; z-index: 1; inset: 0; content: ''; }
   .cover-actions .open-audio { position: relative; z-index: 2; background: #28403c; color: #eaf9ef; }
-  .cover-actions .open-arena { position: relative; z-index: 2; color: #172033; background: #ffd35f; }
   .open-map:hover { background: #a9f9e1; }
   .cover-actions .open-audio:hover { background: #35544e; }
-  .cover-actions .open-arena:hover { background: #ffe18a; }
-  .open-arena span { display: inline-grid; min-width: 27px; min-height: 23px; place-items: center; color: #fff4cf; background: #213452; font: 900 .65rem/1 var(--display); letter-spacing: .05em; }
 
   .stop-shelf { padding: clamp(14px, 2vw, 32px) var(--gutter) 0; }
   .shelf-heading, .trail-game { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
@@ -290,6 +292,9 @@ const shortCues: Record<string, string> = {
   .game-symbol svg { width: 30px; height: 30px; }
   .trail-game h2 { font-size: clamp(1.125rem, 1.9vw, 1.4375rem); }
   .trail-game .shelf-link { margin-left: auto; }
+  .trail-game--arena { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; margin-top: 0; }
+  .trail-game--arena .game-symbol { color: #182033; background: #ffd35f; font: 900 .9rem/1 var(--display); }
+  .trail-game--arena .shelf-link { min-height: 44px; white-space: nowrap; }
 
   @media (max-width: 600px) {
     .trail-cover { padding-bottom: 10px; }
@@ -315,5 +320,7 @@ const shortCues: Record<string, string> = {
   }
   @media (max-width: 355px) {
     .cover-actions a { padding-inline: .8em; }
+    .trail-game--arena { grid-template-columns: auto minmax(0, 1fr); }
+    .trail-game--arena .shelf-link { grid-column: 2; justify-self: start; margin-left: 0; }
   }
 </style>
