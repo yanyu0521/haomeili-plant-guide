@@ -222,6 +222,7 @@ export function initPlantFight() {
   let matchLoading = false;
   let loadAttempt = 0;
   let markerTime = 0;
+  let landscape = window.innerWidth > window.innerHeight;
   const atlases = new Map<string, { ready: boolean; decoded: Promise<void> }>();
   let storedPreferences = null;
   try { storedPreferences = window.localStorage.getItem(fightPreferenceKey); } catch { /* Storage is optional. */ }
@@ -1932,6 +1933,8 @@ export function initPlantFight() {
 
   function tick(now: number) {
     frameHandle = 0;
+    // A resize can be visible before the media-query change event is delivered.
+    syncArenaOrientation();
     const deltaMs = Math.min(100, Math.max(0, now - lastFrame));
     let advanced = false;
     lastFrame = now;
@@ -2213,10 +2216,14 @@ export function initPlantFight() {
   window.addEventListener('blur', recoverInputAfterFocusLoss);
   document.addEventListener('visibilitychange', () => { if (document.hidden) recoverInputAfterFocusLoss(); });
   new ResizeObserver(fitArena).observe(stage.parentElement!);
-  window.matchMedia('(orientation: landscape)').addEventListener('change', () => {
+  function syncArenaOrientation() {
+    const nextLandscape = window.innerWidth > window.innerHeight;
+    if (nextLandscape === landscape) return;
+    landscape = nextLandscape;
     clearLiveInput();
     alignMatch();
-  });
+  }
+  window.matchMedia('(orientation: landscape)').addEventListener('change', syncArenaOrientation);
   window.addEventListener('pagehide', () => {
     recoverInputAfterFocusLoss();
     audio.pauseMusic(true);
