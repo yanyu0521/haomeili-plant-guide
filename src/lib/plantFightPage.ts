@@ -1,5 +1,6 @@
-import { plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
+import { basicStrikePoints, plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
 import { getRoundOutcome, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding } from './plantFightMath';
+import { createFightAudio, fightPreferenceKey, readFightPreferences, type FightPreferences } from './plantFightAudio';
 
 type PlayerId = PlantFightPlayer;
 type InputAction = PlantFightInputAction;
@@ -14,6 +15,7 @@ interface FighterState {
   vy: number;
   jumpDurationMs: number;
   health: number;
+  energyAboveThreshold: boolean;
   rounds: number;
   facing: -1 | 1;
   action: string;
@@ -112,6 +114,7 @@ interface QueuedHit {
   damage: number;
   knockback: number;
   hitStunMs?: number;
+  contact?: { x: number; y: number };
   source: 'basic' | 'special' | 'secondary';
   effect?: 'snare' | 'growth-snare' | 'slow' | 'pollen';
   effectDurationMs?: number;
@@ -154,6 +157,7 @@ export function initPlantFight() {
   const stage = one<HTMLElement>('[data-stage]');
   const effects = one<HTMLElement>('[data-effects]');
   const overlay = one<HTMLDialogElement>('[data-overlay]');
+  const skillGuide = one<HTMLDialogElement>('[data-skill-guide]');
   const callout = one<HTMLElement>('[data-callout]');
   const players: Record<PlayerId, FighterState> = {} as Record<PlayerId, FighterState>;
   const fighterSpriteHeights: Record<PlayerId, number> = { p1: 180, p2: 180 };
@@ -213,34 +217,43 @@ export function initPlantFight() {
   let overlaySecondaryAction: (() => void) | undefined;
   let statusMessage = '';
 
-  const preferenceKey = 'haomeili-plant-fight-preferences-v1';
-  let audioMuted = false;
-  let reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(preferenceKey) || 'null') as { audioMuted?: boolean; reducedMotion?: boolean } | null;
-    if (typeof saved?.audioMuted === 'boolean') audioMuted = saved.audioMuted;
-    if (typeof saved?.reducedMotion === 'boolean') reducedMotion = saved.reducedMotion;
-  } catch { /* Preferences are optional when storage is unavailable. */ }
-  root.dataset.reducedMotion = String(reducedMotion);
+  let practice = false;
+  let practiceGuard = false;
+  let matchLoading = false;
+  let loadAttempt = 0;
+  let markerTime = 0;
+  const atlases = new Map<string, { ready: boolean; decoded: Promise<void> }>();
+  let storedPreferences = null;
+  try { storedPreferences = window.localStorage.getItem(fightPreferenceKey); } catch { /* Storage is optional. */ }
+  const preferences = readFightPreferences(storedPreferences, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const audio = createFightAudio(root.dataset.musicUrl!, preferences);
+  const { playFeedback } = audio;
+  root.dataset.reducedMotion = String(preferences.reducedMotion);
+  const mixerLevels = root.querySelectorAll<HTMLInputElement>('[data-mixer-level]');
+  const mixerToggles = root.querySelectorAll<HTMLButtonElement>('[data-mixer-toggle]');
 
   function savePreferences() {
-    try { window.localStorage.setItem(preferenceKey, JSON.stringify({ audioMuted, reducedMotion })); }
+    try { window.localStorage.setItem(fightPreferenceKey, JSON.stringify(preferences)); }
     catch { /* Preferences remain available for this page session. */ }
   }
 
   function updatePreferenceControls() {
-    const audioButton = one<HTMLButtonElement>('[data-audio-toggle]');
     const motionButton = one<HTMLButtonElement>('[data-motion-toggle]');
-    audioButton.textContent = audioMuted ? '音效 靜音' : '音效 開';
-    audioButton.setAttribute('aria-pressed', String(!audioMuted));
-    audioButton.setAttribute('aria-label', '遊戲音效');
-    motionButton.textContent = reducedMotion ? '動態 減少' : '動態 正常';
-    motionButton.setAttribute('aria-pressed', String(reducedMotion));
+    for (const button of mixerToggles) {
+      const key = button.dataset.mixerToggle as 'audioMuted' | 'musicMuted';
+      button.textContent = `${key === 'audioMuted' ? '音效' : '配樂'} ${preferences[key] ? '靜音' : '開'}`;
+      button.setAttribute('aria-pressed', String(!preferences[key]));
+    }
+    for (const range of mixerLevels) range.value = String(preferences[range.dataset.mixerLevel as MixerLevel]);
+    motionButton.textContent = preferences.reducedMotion ? '動態 減少' : '動態 正常';
+    motionButton.setAttribute('aria-pressed', String(preferences.reducedMotion));
     motionButton.setAttribute('aria-label', '減少動畫');
   }
   updatePreferenceControls();
 
   const fighterOf = (player: PlayerId) => roster[selected[player]];
+  type MixerLevel = keyof Pick<FightPreferences, 'masterVolume' | 'effectsVolume' | 'musicVolume'>;
+  const artUrl = (file: string) => new URL(file, new URL(root.dataset.artBase!, window.location.origin)).href;
   const other = (player: PlayerId): PlayerId => player === 'p1' ? 'p2' : 'p1';
   const isHeld = (player: PlayerId, action: InputAction) => held.has(`${player}-${action}`);
   const staticElements = new Map<string, HTMLElement>();
@@ -260,6 +273,8 @@ export function initPlantFight() {
     const art = element(`[data-picker-art="${player}"]`);
     art.dataset.fighterId = fighter.id;
     art.style.setProperty('--fighter-scale', String(fighter.spriteSheet.scale));
+    art.style.setProperty('--pick-preview', `url("${artUrl(`previews/${fighter.id}.webp`)}")`);
+    art.style.setProperty('--preview-flip', (player === 'p1') === (fighter.spriteSheet.sourceFacing === 'right') ? '1' : '-1');
     set('data-picker-role', fighter.role);
     set('data-picker-name', fighter.name);
     set('data-picker-scientific', fighter.scientificName);
@@ -268,9 +283,6 @@ export function initPlantFight() {
     set('data-picker-basic', fighter.basicMoveNames.join('・'));
     set('data-picker-style', fighter.playstyle);
     set('data-picker-index', `${String(index + 1).padStart(2, '0')} / ${String(roster.length).padStart(2, '0')}`);
-    const artBase = root.dataset.artBase || '';
-    const artUrl = new URL(fighter.spriteSheet.file, new URL(artBase, window.location.origin)).href;
-    root.style.setProperty(`--fighter-${fighter.id}`, `url("${artUrl}")`);
     const typeLabel: Record<PlantFighter['special']['type'], string> = {
       shield: '守', dash: '攻', snare: '控', seed: '射', 'pod-slide': '漂', 'sand-whirl': '旋', 'petal-ring': '花', 'branch-gale': '鞭',
       'growth-snare': '蔓', 'root-wall': '根', 'leaf-reflect': '鏡', 'root-array': '陣', 'leaf-vortex': '葉', 'flower-bloom': '花', 'bark-armor': '甲',
@@ -306,11 +318,60 @@ export function initPlantFight() {
     }
     const startButton = one<HTMLButtonElement>('[data-start-fight]');
     const bothConfirmed = confirmed.p1 && confirmed.p2;
-    startButton.disabled = !bothConfirmed;
-    startButton.querySelector('span')!.textContent = bothConfirmed ? '進入海岸擂台' : '兩位玩家先確認角色';
-    one('[data-selection-status]').textContent = bothConfirmed
-      ? `P1 ${fighterOf('p1').name}、P2 ${fighterOf('p2').name} 已鎖定。可以開始對戰。`
-      : `P1 ${fighterOf('p1').name}${confirmed.p1 ? '已確認' : '待確認'}；P2 ${fighterOf('p2').name}${confirmed.p2 ? '已確認' : '待確認'}。可選同一位植物。`;
+    startButton.disabled = matchLoading || !bothConfirmed;
+    one<HTMLButtonElement>('[data-quick-fight]').disabled = matchLoading;
+    one<HTMLButtonElement>('[data-practice-start]').disabled = matchLoading;
+    one('[data-selection-status]').textContent = `P1 ${fighterOf('p1').name}・${confirmed.p1 ? '已確認' : '待確認'}　對　P2 ${fighterOf('p2').name}・${confirmed.p2 ? '已確認' : '待確認'}`;
+  }
+
+  function prepareAtlas(fighter: PlantFighter) {
+    const cached = atlases.get(fighter.id);
+    if (cached) return cached;
+    const image = new Image();
+    const url = artUrl(fighter.spriteSheet.file);
+    image.src = url;
+    const asset = { ready: false, decoded: image.decode().then(() => {
+      asset.ready = true;
+      root.style.setProperty(`--fighter-${fighter.id}`, `url("${url}")`);
+    }).catch(error => {
+      atlases.delete(fighter.id);
+      throw error;
+    }) };
+    atlases.set(fighter.id, asset);
+    return asset;
+  }
+
+  function enterMatch(asPractice = false, quick = false) {
+    if (phase !== 'setup' || matchLoading || !asPractice && !quick && (!confirmed.p1 || !confirmed.p2)) return;
+    audio.unlock();
+    practice = asPractice;
+    practiceGuard = false;
+    const panel = element('[data-fight-loading]');
+    const assets = [prepareAtlas(fighterOf('p1')), prepareAtlas(fighterOf('p2'))];
+    panel.hidden = true;
+    if (assets.every(asset => asset.ready)) {
+      beginMatch();
+      return;
+    }
+    matchLoading = true;
+    const attempt = ++loadAttempt;
+    element('[data-setup]').setAttribute('aria-busy', 'true');
+    updateConfirmationUI();
+    panel.textContent = '正在載入雙方角色…';
+    panel.hidden = false;
+    Promise.all(assets.map(asset => asset.decoded)).then(() => {
+      if (attempt !== loadAttempt) return;
+      matchLoading = false;
+      setup.removeAttribute('aria-busy');
+      panel.hidden = true;
+      beginMatch();
+    }).catch(() => {
+      if (attempt !== loadAttempt) return;
+      matchLoading = false;
+      setup.removeAttribute('aria-busy');
+      updateConfirmationUI();
+      panel.textContent = '角色圖集載入失敗，請再按一次開始。';
+    });
   }
 
   renderPicker('p1');
@@ -320,69 +381,6 @@ export function initPlantFight() {
     if (statusMessage === message) return;
     statusMessage = message;
     element('[data-match-status]').textContent = message;
-  }
-
-  let audioContext: AudioContext | undefined;
-  let noiseBuffer: AudioBuffer | undefined;
-  function playFeedback(kind: 'hit' | 'guard' | 'whiff' | 'launch' | 'swing', weight = 1) {
-    if (audioMuted) return;
-    try {
-      const AudioContextConstructor = window.AudioContext;
-      if (!AudioContextConstructor) return;
-      audioContext ??= new AudioContextConstructor();
-      if (audioContext.state === 'suspended') void audioContext.resume().catch(() => {});
-      const ctx = audioContext;
-      const start = ctx.currentTime;
-      const noise = (from: number, to: number, duration: number, peak: number) => {
-        if (!noiseBuffer) {
-          noiseBuffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * .12), ctx.sampleRate);
-          const samples = noiseBuffer.getChannelData(0);
-          for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-        }
-        const source = ctx.createBufferSource();
-        source.buffer = noiseBuffer;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(from, start);
-        filter.frequency.exponentialRampToValueAtTime(to, start + duration);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(.0001, start);
-        gain.gain.exponentialRampToValueAtTime(peak, start + .004);
-        gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-        source.connect(filter).connect(gain).connect(ctx.destination);
-        source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); };
-        source.start(start, 0, duration);
-      };
-      const tone = (wave: OscillatorType, from: number, to: number, duration: number, volume: number) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(from, start);
-        osc.frequency.exponentialRampToValueAtTime(to, start + duration);
-        gain.gain.setValueAtTime(.0001, start);
-        gain.gain.exponentialRampToValueAtTime(volume, start + .003);
-        gain.gain.exponentialRampToValueAtTime(.0001, start + duration);
-        osc.connect(gain).connect(ctx.destination);
-        osc.onended = () => { osc.disconnect(); gain.disconnect(); };
-        osc.start(start);
-        osc.stop(start + duration);
-      };
-      if (kind === 'hit') {
-        tone('triangle', 195 - 22 * weight, 76 - 10 * weight, .065 + .032 * weight, .14);
-        noise(2400, 390, .037 + .012 * weight, .16);
-      } else if (kind === 'swing') {
-        noise(950, 3200, .035 + .012 * weight, .065);
-      } else if (kind === 'guard') {
-        tone('square', 1100, 760, .04, .045);
-        tone('sine', 1570, 940, .09, .035);
-      } else if (kind === 'whiff') {
-        tone('triangle', 380, 125, .06, .035);
-      } else {
-        tone('triangle', 390, 225, .1, .075);
-      }
-    } catch {
-      // Sound feedback is optional; gameplay continues if browser audio is unavailable.
-    }
   }
 
   function setOverlay(kicker: string, title: string, copy: string, primary: string, onPrimary: () => void, secondary?: string, onSecondary?: () => void) {
@@ -396,6 +394,8 @@ export function initPlantFight() {
     secondaryButton.hidden = !secondary;
     secondaryButton.textContent = secondary || '';
     overlaySecondaryAction = onSecondary;
+    element('[data-pause-settings]').hidden = phase !== 'paused';
+    one('[data-open-skill-guide]', overlay).hidden = phase !== 'paused';
     overlay.hidden = false;
     if (!overlay.open) overlay.showModal();
     primaryButton.focus({ preventScroll: true });
@@ -414,7 +414,7 @@ export function initPlantFight() {
   });
   overlay.addEventListener('keydown', event => {
     if (event.key !== 'Tab') return;
-    const buttons = [...overlay.querySelectorAll<HTMLButtonElement>('button:not([hidden])')];
+    const buttons = [...overlay.querySelectorAll<HTMLElement>('button:not([hidden]), input')].filter(control => control.getClientRects().length > 0);
     const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
     event.preventDefault();
     buttons[(index + (event.shiftKey ? -1 : 1) + buttons.length) % buttons.length].focus();
@@ -422,7 +422,7 @@ export function initPlantFight() {
 
   function createState(id: PlayerId, fighter: PlantFighter, x: number, rounds = 0): FighterState {
     return {
-      id, fighter, x, y: 0, vy: 0, jumpDurationMs: 1000, health: 100, rounds, facing: id === 'p1' ? 1 : -1,
+      id, fighter, x, y: 0, vy: 0, jumpDurationMs: 1000, health: 100, energyAboveThreshold: false, rounds, facing: id === 'p1' ? 1 : -1,
       action: 'idle', attackTime: 0, attackElapsed: 0, attackPhase: 'none', attackResolved: false, attackHit: false, comboStep: 0, comboWindow: 0,
       queuedLinks: 0, pendingAttackPresses: 0, comboHits: 0, comboTimer: 0, stunTime: 0, recoilTime: 0,
       knockback: 0, energy: 20, specialTime: 0, specialCooldown: 0, specialElapsed: 0, specialShotsFired: 0,
@@ -435,15 +435,21 @@ export function initPlantFight() {
   }
 
   function beginMatch() {
-    if (phase === 'setup' && (!confirmed.p1 || !confirmed.p2)) return;
+    audio.stopMusic();
+    void audio.resumeMusic();
+    one<HTMLDetailsElement>('.fight-mixer-menu').open = false;
     setup.hidden = true;
     match.hidden = false;
+    match.dataset.practice = String(practice);
+    element('[data-practice-tools]').hidden = !practice;
+    element('[data-match-heading]').textContent = practice ? '單人練習' : '好美里海岸擂台';
+    const dummyButton = element('[data-practice-dummy]');
+    dummyButton.textContent = practiceGuard ? '假人：防守' : '假人：靜止';
+    dummyButton.setAttribute('aria-pressed', String(practiceGuard));
     const width = stage.clientWidth;
     players.p1 = createState('p1', fighterOf('p1'), width * .27);
     players.p2 = createState('p2', fighterOf('p2'), width * .73);
-    held.clear();
-    pendingPresses.clear();
-    pendingTaps.clear();
+    clearLiveInput();
     queuedHits.length = 0;
     projectiles.splice(0).forEach((projectile) => projectile.element.remove());
     pollenZones.splice(0).forEach((zone) => zone.element.remove());
@@ -460,7 +466,7 @@ export function initPlantFight() {
     accumulator = 0;
     fitArena();
     startRound(true);
-    alignTouchMatch();
+    alignMatch();
   }
 
   function startRound(first = false) {
@@ -471,6 +477,7 @@ export function initPlantFight() {
     delete stage.dataset.hitStop;
     hitStopFrames = 0;
     knockoutTime = 0;
+    markerTime = 0;
     pendingPresses.clear();
     pendingTaps.clear();
     queuedHits.length = 0;
@@ -495,10 +502,10 @@ export function initPlantFight() {
     secondsLeft = 60;
     countdown = 3250;
     accumulator = 0;
-    phase = 'countdown';
+    phase = practice ? 'running' : 'countdown';
     hideOverlay();
-    callout.textContent = '3';
-    setStatus('靠近對手，攻擊連按接三段；命中累積氣勢施放必殺。');
+    callout.textContent = practice ? '' : '3';
+    setStatus(practice ? 'P1 練習：方向移動，連按普攻三次，按住防守，補滿氣勢後出必殺。' : '靠近對手，攻擊連按接三段；命中累積氣勢施放必殺。');
     updateHud();
     drawPlayers();
     startFrameLoop();
@@ -516,7 +523,10 @@ export function initPlantFight() {
       setHudText(element(`[data-health-number="${id}"]`), String(p.health));
       const fill = element(`[data-energy-fill="${id}"]`);
       fill.style.width = `${Math.max(0, Math.min(100, p.energy))}%`;
-      const ready = p.energy >= p.fighter.special.energyCost && p.specialCooldown <= 0;
+      const hasEnergy = p.energy >= p.fighter.special.energyCost;
+      if (hasEnergy && !p.energyAboveThreshold) playFeedback('ready', 1, id === 'p1' ? -.24 : .24);
+      p.energyAboveThreshold = hasEnergy;
+      const ready = hasEnergy && p.specialCooldown <= 0;
       const energyLabel = p.specialCooldown > 0
         ? `冷卻 ${(p.specialCooldown / 1000).toFixed(1)} 秒`
         : ready ? '必殺可用' : p.action === 'charge' ? `蓄氣 ${Math.floor(p.energy)}%` : `${Math.floor(p.energy)}%`;
@@ -534,14 +544,12 @@ export function initPlantFight() {
       }
       Array.from(marks.children).forEach((dot, index) => dot.classList.toggle('is-won', index < p.rounds));
     }
-    setHudText(element('[data-timer]'), String(Math.ceil(secondsLeft)));
-    setHudText(element('[data-round-label]'), `第 ${['一', '二', '三'][Math.min(roundNumber - 1, 2)]} 回合`);
+    setHudText(element('[data-timer]'), practice ? '∞' : String(Math.ceil(secondsLeft)));
+    setHudText(element('[data-round-label]'), practice ? '練習' : `第 ${['一', '二', '三'][Math.min(roundNumber - 1, 2)]} 回合`);
   }
 
-  function alignTouchMatch() {
-    if (!match.hidden && root.dataset.touchCapable === 'true') {
-      match.scrollIntoView({ block: 'start', behavior: 'instant' });
-    }
+  function alignMatch() {
+    if (!match.hidden) match.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   function fitArena() {
@@ -555,6 +563,9 @@ export function initPlantFight() {
   }
 
   function drawPlayers() {
+    const showMarkers = markerTime > 0;
+    const markers = String(showMarkers);
+    if (stage.dataset.showMarkers !== markers) stage.dataset.showMarkers = markers;
     for (const id of ['p1', 'p2'] as const) {
       const p = players[id];
       if (!p) continue;
@@ -576,6 +587,11 @@ export function initPlantFight() {
         const pose = p.attackPhase === 'startup' ? p.attackElapsed / move.startupMs
           : p.attackPhase === 'recovery' ? (p.attackTime / move.recoveryMs) ** 2 : 1;
         view.style.setProperty('--strike-pose', String(pose));
+        if (p.attackPhase === 'active') {
+          const strike = basicStrike(p);
+          view.style.setProperty('--strike-shift', `${strike.shift}px`);
+          view.style.setProperty('--strike-scale-x', String(strike.scaleX));
+        }
       }
       if (p.action === 'hit') view.style.setProperty('--recoil-pose', String((p.recoilTime / 120) ** 2));
       const armor = p.barkArmorLayers > 0 ? 'active' : 'inactive';
@@ -607,6 +623,33 @@ export function initPlantFight() {
     drawDebugHitboxes(arenaHeight);
   }
 
+  function basicStrike(p: FighterState) {
+    const [forward, height] = basicStrikePoints[p.fighter.id][p.comboStep - 1];
+    const size = fighterSpriteHeights[p.id] * p.fighter.spriteSheet.scale;
+    const artReach = size * forward / 100;
+    const reach = p.fighter.basicAttacks[p.comboStep as 1 | 2 | 3].reach;
+    const tip = fighterCollisionHalfWidth + reach;
+    // Align the drawn limb with the box's leading edge without moving the fighter.
+    const scaleX = Math.max(.74, Math.min(1.22, tip / artReach));
+    const shift = tip - artReach * scaleX;
+    const centerY = p.y + size * height / 100;
+    return {
+      left: p.facing === 1 ? p.x + fighterCollisionHalfWidth : p.x - tip,
+      width: reach,
+      bottom: centerY - 24,
+      height: 48,
+      centerY,
+      scaleX,
+      shift,
+    };
+  }
+
+  function basicHurtbox(p: FighterState) {
+    // The vulnerable body is inside the sprite. Canopies and trailing leaves
+    // can extend outside it, while jump and body collision keep their own boxes.
+    return { left: p.x - fighterCollisionHalfWidth, bottom: p.y + 39, width: fighterCollisionHalfWidth * 2, height: 144 };
+  }
+
   function drawDebugHitboxes(stageHeight: number) {
     if (!debugHitboxes) return;
     const floor = stageHeight * .01;
@@ -621,13 +664,13 @@ export function initPlantFight() {
         node.style.height = `${Math.max(0, height)}px`;
       };
       setRect(nodes.body, p.x - fighterCollisionGap / 2, floor + p.y, fighterCollisionGap, 12);
-      setRect(nodes.hurt, p.x - fighterCollisionHalfWidth, floor + p.y, fighterCollisionHalfWidth * 2, fighterSpriteHeights[id]);
-      const attack = p.comboStep ? p.fighter.basicAttacks[p.comboStep as 1 | 2 | 3] : undefined;
-      const isActive = p.attackPhase === 'active' && attack;
+      const hurt = basicHurtbox(p);
+      setRect(nodes.hurt, hurt.left, floor + hurt.bottom, hurt.width, hurt.height);
+      const isActive = p.attackPhase === 'active';
       nodes.attack.hidden = !isActive;
       if (isActive) {
-        const left = p.facing === 1 ? p.x + fighterCollisionHalfWidth : p.x - fighterCollisionHalfWidth - attack.reach;
-        setRect(nodes.attack, left, floor + p.y - attack.verticalReach, attack.reach, attack.verticalReach * 2);
+        const strike = basicStrike(p);
+        setRect(nodes.attack, strike.left, floor + strike.bottom, strike.width, strike.height);
       }
       nodes.label.textContent = `${id.toUpperCase()} · ${p.action.toUpperCase()}${p.comboStep ? ` ${p.comboStep}` : ''} · ${p.attackPhase.toUpperCase()}`;
       nodes.label.style.left = `${p.x - 52}px`;
@@ -652,7 +695,7 @@ export function initPlantFight() {
   }
 
   function wantsGuard(id: PlayerId) {
-    return isHeld(id, 'guard') || frameTaps.has(`${id}-guard`);
+    return practice && id === 'p2' && practiceGuard || isHeld(id, 'guard') || frameTaps.has(`${id}-guard`);
   }
 
   function guarded(target: FighterState, attacker: FighterState) {
@@ -679,8 +722,8 @@ export function initPlantFight() {
     const stop = blocked ? 1 : weight === 3 ? 5 : weight === 2 ? 3 : 2;
     hitStopFrames = Math.max(hitStopFrames, stop);
     stage.dataset.hitStop = 'true';
-    const contactX = target.x + Math.sign(attacker.x - target.x) * fighterCollisionHalfWidth * .75;
-    const contactY = target.y + fighterSpriteHeights[target.id] * .48 + arenaHeight * .01;
+    const contactX = hit.contact?.x ?? target.x + Math.sign(attacker.x - target.x) * fighterCollisionHalfWidth * .75;
+    const contactY = (hit.contact?.y ?? target.y + fighterSpriteHeights[target.id] * .48) + arenaHeight * .01;
     if (blocked) {
       target.action = 'guard';
       setStatus(`${target.fighter.name} 格擋${source === 'secondary' ? '副攻' : '攻勢'}，受到 ${damage} 點傷害。${barkArmored ? ` 白層護甲剩 ${target.barkArmorLayers} 層。` : ''}`);
@@ -710,7 +753,7 @@ export function initPlantFight() {
       if (barkArmored) setStatus(`${target.fighter.name} 的白層護甲吸收衝擊，剩餘 ${target.barkArmorLayers} 層！`);
       const burst = effect('hit-burst', contactX, contactY, 160);
       burst.dataset.weight = String(weight);
-      if (!reducedMotion) {
+      if (!preferences.reducedMotion) {
         const chips = effect('impact-chips', contactX, contactY, 145);
         chips.style.setProperty('--scatter', `${Math.sign(target.x - attacker.x) * (15 + 6 * weight)}px`);
       }
@@ -765,20 +808,33 @@ export function initPlantFight() {
     }
     if (phase !== 'running') return;
     if (players.p1.health <= 0 || players.p2.health <= 0) {
+      if (practice) {
+        players.p2.health = 100;
+        return;
+      }
       knockoutTime = 280;
       callout.textContent = 'KO';
+      playFeedback('ko');
     }
   }
 
   function tryBasicHit(attacker: FighterState) {
     const target = players[other(attacker.id)];
-    const step = attacker.comboStep || 1;
-    const attack = attacker.fighter.basicAttacks[step as 1 | 2 | 3];
-    if (overlapsForwardHitbox(attacker, target, attack.reach, attack.verticalReach, fighterCollisionHalfWidth)) {
-      queuedHits.push({ attacker: attacker.id, target: target.id, damage: attack.damage, knockback: attack.knockback, hitStunMs: attack.hitStunMs, source: 'basic' });
-      return true;
-    }
-    return false;
+    if ((target.x - attacker.x) * attacker.facing <= 0) return false;
+    const attack = attacker.fighter.basicAttacks[attacker.comboStep as 1 | 2 | 3];
+    const strike = basicStrike(attacker);
+    const hurt = basicHurtbox(target);
+    const left = Math.max(strike.left, hurt.left);
+    const right = Math.min(strike.left + strike.width, hurt.left + hurt.width);
+    const bottom = Math.max(strike.bottom, hurt.bottom);
+    const top = Math.min(strike.bottom + strike.height, hurt.bottom + hurt.height);
+    if (left > right || bottom > top) return false;
+    const contact = { x: (left + right) / 2, y: Math.max(bottom, Math.min(top, strike.centerY)) };
+    queuedHits.push({
+      attacker: attacker.id, target: target.id, damage: attack.damage, knockback: attack.knockback,
+      hitStunMs: attack.hitStunMs, source: 'basic', contact,
+    });
+    return true;
   }
 
   function launchAttack(p: FighterState, step: number, queuedLinks: number) {
@@ -1516,6 +1572,7 @@ export function initPlantFight() {
     const isMatchOver = winner.rounds >= 2;
     if (isMatchOver) {
       phase = 'match-over';
+      audio.pauseMusic();
       setOverlay('MATCH WINNER', `${winner.id.toUpperCase()} ${winner.fighter.name} 勝出！`, `${winner.fighter.fact} 這場由 ${winner.id.toUpperCase()} 拿下擂台。`, '再戰一次', beginMatch, '更換角色', returnToSetup);
     } else {
       setOverlay('ROUND WINNER', `${winner.id.toUpperCase()} ${winner.fighter.name} 拿下本回合`, `${reason === '時間到' ? '時間結束，以剩餘生命值判定。' : '再贏一回合就能取得這場勝利。'}`, '下一回合', () => startRound(), '更換角色', returnToSetup);
@@ -1557,21 +1614,14 @@ export function initPlantFight() {
     if (phase === 'running' || phase === 'countdown') {
       pausedPhase = phase;
       phase = 'paused';
+      audio.pauseMusic();
       match.dataset.paused = 'true';
       stopFrameLoop();
-      held.clear();
-      pendingPresses.clear();
-      pendingTaps.clear();
-      clearMovementDashInput();
-      accumulator = 0;
-      for (const player of ['p1', 'p2'] as const) {
-        players[player].queuedLinks = 0;
-        players[player].pendingAttackPresses = 0;
-        if (players[player]?.action === 'charge') players[player].action = 'idle';
-      }
+      clearLiveInput();
       callout.textContent = '';
       setOverlay('PAUSED', '對戰暫停', '準備好後繼續這場比賽。', '繼續對戰', () => {
         phase = pausedPhase;
+        void audio.resumeMusic();
         hideOverlay();
         delete match.dataset.paused;
         updateCallout();
@@ -1581,11 +1631,9 @@ export function initPlantFight() {
   }
 
   function returnToSetup() {
+    audio.stopMusic();
     stopFrameLoop();
-    held.clear();
-    pendingPresses.clear();
-    pendingTaps.clear();
-    clearMovementDashInput();
+    clearLiveInput();
     queuedHits.length = 0;
     clearTransientCombatEffects();
     phase = 'setup';
@@ -1597,6 +1645,8 @@ export function initPlantFight() {
     hideOverlay();
     callout.textContent = '';
     updateConfirmationUI();
+    setup.scrollIntoView({ block: 'start', behavior: 'instant' });
+    element('[data-quick-fight]').focus({ preventScroll: true });
   }
 
   function processInputEdges() {
@@ -1738,6 +1788,9 @@ export function initPlantFight() {
     }
     players.p1.x = resolvedPositions.p1;
     players.p2.x = resolvedPositions.p2;
+    const near = Math.abs(players.p1.x - players.p2.x) < 145 && Math.abs(players.p1.y - players.p2.y) < 165;
+    const crossed = (oldX.p1 < oldX.p2) !== (players.p1.x < players.p2.x);
+    markerTime = near || crossed ? 320 : Math.max(0, markerTime - deltaMs);
 
     for (const id of ['p1', 'p2'] as const) {
       const p = players[id];
@@ -1888,7 +1941,9 @@ export function initPlantFight() {
         accumulator -= fixedStepMs;
         advanced = true;
         if (phase === 'countdown') {
+          const previous = countdown;
           countdown -= fixedStepMs;
+          if (previous > 250.001 && countdown <= 250.001) playFeedback('fight');
           if (countdown <= .001) phase = 'running';
           updateCallout();
         } else {
@@ -1903,7 +1958,7 @@ export function initPlantFight() {
             }
             continue;
           }
-          secondsLeft = Math.max(0, secondsLeft - fixedStepMs / 1000);
+          if (!practice) secondsLeft = Math.max(0, secondsLeft - fixedStepMs / 1000);
           simulateCombatStep(fixedStepMs);
           if (phase === 'running' && knockoutTime <= 0 && secondsLeft <= 0) {
             const outcome = getRoundOutcome(players.p1.health, players.p2.health);
@@ -1943,6 +1998,7 @@ export function initPlantFight() {
 
   function press(player: PlayerId, action: InputAction) {
     const token = `${player}-${action}`;
+    if (practice && player === 'p2') return;
     if (held.has(token)) return;
     if (phase !== 'running' || knockoutTime > 0) return;
     if (action === 'left' || action === 'right') {
@@ -1992,12 +2048,14 @@ export function initPlantFight() {
   }
 
   function cycle(player: PlayerId, direction: number) {
+    if (matchLoading) return;
     selected[player] = (selected[player] + direction + roster.length) % roster.length;
     confirmed[player] = false;
     renderPicker(player);
   }
 
   function movePicker(player: PlayerId, action: InputAction) {
+    if (matchLoading) return;
     const movement: Partial<Record<InputAction, number>> = { left: -1, right: 1, jump: -5, guard: 5 };
     const delta = movement[action];
     if (delta === undefined) return;
@@ -2007,7 +2065,9 @@ export function initPlantFight() {
   }
 
   function confirmPicker(player: PlayerId) {
+    if (matchLoading) return;
     confirmed[player] = !confirmed[player];
+    if (confirmed[player]) void prepareAtlas(fighterOf(player)).decoded.catch(() => {});
     updateConfirmationUI();
   }
 
@@ -2023,6 +2083,7 @@ export function initPlantFight() {
   }
 
   function chooseRosterTile(index: number) {
+    if (matchLoading) return;
     selected[activePicker] = index;
     confirmed[activePicker] = false;
     renderPicker(activePicker);
@@ -2037,26 +2098,77 @@ export function initPlantFight() {
   for (const tile of root.querySelectorAll<HTMLButtonElement>('[data-roster-tile]')) {
     tile.addEventListener('click', () => chooseRosterTile(Number(tile.dataset.rosterTile)));
   }
-  one<HTMLButtonElement>('[data-audio-toggle]').addEventListener('click', () => {
-    audioMuted = !audioMuted;
+  function updateSoundSettings() {
+    audio.volumeChanged();
     savePreferences();
     updatePreferenceControls();
+  }
+  for (const button of mixerToggles) button.addEventListener('click', () => {
+    const key = button.dataset.mixerToggle as 'audioMuted' | 'musicMuted';
+    preferences[key] = !preferences[key];
+    updateSoundSettings();
+  });
+  for (const control of mixerLevels) control.addEventListener('input', () => {
+    preferences[control.dataset.mixerLevel as MixerLevel] = control.valueAsNumber;
+    updateSoundSettings();
   });
   one<HTMLButtonElement>('[data-motion-toggle]').addEventListener('click', () => {
-    reducedMotion = !reducedMotion;
-    root.dataset.reducedMotion = String(reducedMotion);
+    preferences.reducedMotion = !preferences.reducedMotion;
+    root.dataset.reducedMotion = String(preferences.reducedMotion);
     savePreferences();
     updatePreferenceControls();
   });
-  one('[data-start-fight]').addEventListener('click', beginMatch);
+  one('[data-start-fight]').addEventListener('click', () => enterMatch());
+  one('[data-quick-fight]').addEventListener('click', () => enterMatch(false, true));
+  one('[data-practice-start]').addEventListener('click', () => enterMatch(true));
+  one('[data-practice-reset]').addEventListener('click', () => {
+    if (phase !== 'running' || !practice) return;
+    held.clear();
+    startRound(true);
+  });
+  one('[data-practice-refill]').addEventListener('click', () => {
+    if (phase !== 'running' || !practice) return;
+    players.p1.energy = 100;
+    players.p1.specialCooldown = 0;
+    updateHud();
+  });
+  one('[data-practice-dummy]').addEventListener('click', (event) => {
+    if (phase !== 'running' || !practice) return;
+    practiceGuard = !practiceGuard;
+    const button = event.currentTarget as HTMLButtonElement;
+    button.textContent = practiceGuard ? '假人：防守' : '假人：靜止';
+    button.setAttribute('aria-pressed', String(practiceGuard));
+  });
   one('[data-back-setup]').addEventListener('click', returnToSetup);
   one('[data-pause]').addEventListener('click', pauseMatch);
   one('[data-restart]').addEventListener('click', beginMatch);
   one('[data-overlay-primary]').addEventListener('click', () => overlayAction?.());
   one('[data-overlay-secondary]').addEventListener('click', () => overlaySecondaryAction?.());
 
+  const skillSearch = one<HTMLInputElement>('[data-skill-search]', skillGuide);
+  const skillRows = [...skillGuide.querySelectorAll<HTMLTableRowElement>('[data-skill-fighter]')];
+  function filterSkillGuide() {
+    const query = skillSearch.value.trim().toLowerCase();
+    let shown = 0;
+    for (const row of skillRows) {
+      row.hidden = !row.textContent.toLowerCase().includes(query);
+      if (!row.hidden) shown++;
+    }
+    one('[data-skill-count]', skillGuide).textContent = `${shown} 位角色`;
+    one('[data-skill-empty]', skillGuide).hidden = shown > 0;
+    one('[data-skill-results]', skillGuide).scrollTop = 0;
+  }
+  skillSearch.addEventListener('input', filterSkillGuide);
+  for (const button of root.querySelectorAll('[data-open-skill-guide]')) {
+    button.addEventListener('click', () => {
+      skillSearch.value = '';
+      skillGuide.showModal();
+      filterSkillGuide();
+    });
+  }
+
   window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (skillGuide.open || event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'Escape' && phase !== 'setup') {
       event.preventDefault();
       if (!event.repeat) {
@@ -2065,6 +2177,7 @@ export function initPlantFight() {
       }
       return;
     }
+    if (event.target instanceof HTMLInputElement) return;
     const binding = keyBindings[event.code];
     if (!binding) return;
     event.preventDefault();
@@ -2078,30 +2191,68 @@ export function initPlantFight() {
     const binding = keyBindings[event.code];
     if (binding) release(binding.player, binding.action);
   });
-  function recoverInputAfterFocusLoss() {
+  function clearLiveInput() {
     held.clear();
     pendingPresses.clear();
     pendingTaps.clear();
+    touchPointers.clear();
     clearMovementDashInput();
     accumulator = 0;
     for (const player of ['p1', 'p2'] as const) {
-      if (players[player]?.action === 'charge') players[player].action = 'idle';
+      const fighter = players[player];
+      if (!fighter) continue;
+      fighter.pendingAttackPresses = 0;
+      fighter.queuedLinks = 0;
+      if (fighter.action === 'charge') fighter.action = 'idle';
     }
+  }
+  function recoverInputAfterFocusLoss() {
+    clearLiveInput();
     if (phase === 'running' || phase === 'countdown') pauseMatch();
   }
   window.addEventListener('blur', recoverInputAfterFocusLoss);
   document.addEventListener('visibilitychange', () => { if (document.hidden) recoverInputAfterFocusLoss(); });
   new ResizeObserver(fitArena).observe(stage.parentElement!);
-  window.matchMedia('(orientation: landscape)').addEventListener('change', alignTouchMatch);
+  window.matchMedia('(orientation: landscape)').addEventListener('change', () => {
+    clearLiveInput();
+    alignMatch();
+  });
   window.addEventListener('pagehide', () => {
     recoverInputAfterFocusLoss();
+    audio.pauseMusic(true);
+    if (matchLoading) {
+      loadAttempt++;
+      matchLoading = false;
+      setup.removeAttribute('aria-busy');
+      element('[data-fight-loading]').hidden = true;
+      updateConfirmationUI();
+    }
     stopFrameLoop();
   });
 
+  const touchPointers = new Map<number, string>();
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-touch]')) {
     const [player, action] = button.dataset.touch!.split('-') as [PlayerId, InputAction];
-    const down = (event: PointerEvent) => { event.preventDefault(); button.setPointerCapture?.(event.pointerId); press(player, action); };
-    const up = (event: PointerEvent) => { event.preventDefault(); release(player, action); };
+    const token = button.dataset.touch!;
+    const down = (event: PointerEvent) => {
+      event.preventDefault();
+      if (phase !== 'running') return;
+      button.setPointerCapture?.(event.pointerId);
+      touchPointers.set(event.pointerId, token);
+      press(player, action);
+    };
+    const up = (event: PointerEvent) => {
+      event.preventDefault();
+      if (!touchPointers.delete(event.pointerId) || [...touchPointers.values()].includes(token)) return;
+      release(player, action);
+      if (event.type === 'pointerup') return;
+      pendingPresses.delete(token);
+      pendingTaps.delete(token);
+      if (action === 'attack') {
+        players[player].pendingAttackPresses = 0;
+        players[player].queuedLinks = 0;
+      }
+    };
     button.addEventListener('pointerdown', down);
     button.addEventListener('pointerup', up);
     button.addEventListener('pointercancel', up);

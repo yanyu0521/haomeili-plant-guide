@@ -51,7 +51,6 @@ export interface BasicAttackDefinition {
   recoveryMs: number;
   hitStunMs: number;
   reach: number;
-  verticalReach: number;
   damage: number;
   knockback: number;
 }
@@ -115,7 +114,7 @@ export interface SpecialAttackDefinition {
 }
 
 export interface PlantFighter {
-  id: string;
+  id: keyof typeof basicStrikePoints;
   slug: string;
   name: string;
   scientificName: string;
@@ -133,10 +132,31 @@ export interface PlantFighter {
 
 // At 60 Hz the first active frames are 5, 7 and 10 respectively.
 export const basicAttackDefinitions: Record<1 | 2 | 3, BasicAttackDefinition> = {
-  1: { startupMs: 80, activeMs: 50, recoveryMs: 130, hitStunMs: 200, reach: 48, verticalReach: 76, damage: 4, knockback: 95 },
-  2: { startupMs: 110, activeMs: 65, recoveryMs: 165, hitStunMs: 260, reach: 66, verticalReach: 88, damage: 5, knockback: 125 },
-  3: { startupMs: 160, activeMs: 80, recoveryMs: 265, hitStunMs: 240, reach: 90, verticalReach: 96, damage: 7, knockback: 260 },
+  1: { startupMs: 80, activeMs: 50, recoveryMs: 130, hitStunMs: 200, reach: 48, damage: 4, knockback: 95 },
+  2: { startupMs: 110, activeMs: 65, recoveryMs: 165, hitStunMs: 260, reach: 66, damage: 5, knockback: 125 },
+  3: { startupMs: 160, activeMs: 80, recoveryMs: 265, hitStunMs: 240, reach: 90, damage: 7, knockback: 260 },
 };
+
+// Contact points for the three attack cells in atlas row 3, as percentages
+// of a cell, measured forward from its center and upward from its baseline.
+type StrikePoint = readonly [forward: number, height: number];
+export const basicStrikePoints = {
+  hibiscus: [[25, 46], [33, 46], [44, 62]],
+  casuarina: [[25, 41], [46, 56], [30, 42]],
+  lumnitzera: [[28, 33], [43, 61], [48, 32]],
+  pittosporum: [[39, 58], [42, 52], [47, 59]],
+  pongamia: [[43, 57], [43, 62], [43, 18]],
+  dactyloctenium: [[28, 35], [38, 31], [48, 52]],
+  crinum: [[22, 71], [49, 64], [45, 38]],
+  'casuarina-long-branch': [[40, 40], [48, 68], [45, 51]],
+  leucaena: [[41, 51], [45, 71], [44, 67]],
+  rhizophora: [[46, 54], [47, 53], [47, 25]],
+  heliotropium: [[38, 60], [45, 69], [42, 55]],
+  avicennia: [[40, 55], [31, 54], [35, 27]],
+  terminalia: [[45, 64], [43, 26], [45, 59]],
+  thespesia: [[42, 62], [47, 61], [47, 44]],
+  melaleuca: [[44, 71], [44, 64], [46, 63]],
+} satisfies Record<string, readonly [StrikePoint, StrikePoint, StrikePoint]>;
 
 export const plantFightRoster: PlantFighter[] = [
   {

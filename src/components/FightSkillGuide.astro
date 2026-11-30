@@ -1,0 +1,62 @@
+---
+import { plantFightRoster } from '../lib/plantFightData';
+import { plantSkillInspiration } from '../lib/plantFightInspiration';
+import { plantPath } from '../lib/paths';
+---
+
+<dialog class="fight-skill-guide" data-skill-guide aria-labelledby="fight-skill-guide-title" aria-describedby="fight-skill-guide-intro">
+  <div class="skill-guide-header">
+    <div class="skill-guide-title">
+      <h2 id="fight-skill-guide-title">技能總表</h2>
+      <form method="dialog"><button type="submit" class="fight-setting skill-guide-close" autofocus>關閉</button></form>
+    </div>
+    <p id="fight-skill-guide-intro">招式取材自植物的形態與生態。攻擊、減速和護甲是遊戲裡的幻想演繹。</p>
+    <div class="skill-guide-filter">
+      <label for="fight-skill-search">搜尋角色、招式或植物特性</label>
+      <input id="fight-skill-search" data-skill-search type="search" autocomplete="off" placeholder="例如：呼吸根、漂莢" />
+      <span data-skill-count role="status">{plantFightRoster.length} 位角色</span>
+    </div>
+  </div>
+  <div class="skill-guide-results" data-skill-results>
+    <table class="skill-guide-table" role="table" aria-label="角色植物特性與招式靈感">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">角色與植物特性</th>
+          <th scope="col" role="columnheader">三段普攻</th>
+          <th scope="col" role="columnheader">副攻</th>
+          <th scope="col" role="columnheader">必殺</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {plantFightRoster.map(fighter => {
+          const inspiration = plantSkillInspiration[fighter.id];
+          return (
+            <tr role="row" data-skill-fighter={fighter.id}>
+              <th role="rowheader" scope="row" class="skill-guide-character">
+                <strong>{fighter.name}</strong>
+                <p>{inspiration.trait}</p>
+                <a href={plantPath(fighter.slug)} target="_blank" rel="noopener" aria-label={`查看${fighter.name}的植物導覽（在新分頁開啟）`}>植物導覽 ↗</a>
+              </th>
+              <td role="cell">
+                <span class="skill-guide-kind" aria-hidden="true">三段普攻</span>
+                <strong>{fighter.basicMoveNames.join('、')}</strong>
+                <p>{inspiration.basic}</p>
+              </td>
+              <td role="cell">
+                <span class="skill-guide-kind" aria-hidden="true">副攻</span>
+                <strong>{fighter.secondary.name}</strong>
+                <p>{inspiration.secondary}</p>
+              </td>
+              <td role="cell">
+                <span class="skill-guide-kind" aria-hidden="true">必殺</span>
+                <strong>{fighter.special.name}</strong>
+                <p>{inspiration.special}</p>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+    <p data-skill-empty hidden>查無符合的角色。試試植物名稱或招式中的字詞。</p>
+  </div>
+</dialog>

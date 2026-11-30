@@ -1,0 +1,12 @@
+<fieldset class="fight-mixer">
+  <legend>音量</legend>
+  <label class="mixer-level"><span>總音量</span><input type="range" min="0" max="100" value="100" data-mixer-level="masterVolume" /></label>
+  <div class="mixer-channel">
+    <label class="mixer-level"><span>音效</span><input type="range" min="0" max="100" value="100" data-mixer-level="effectsVolume" /></label>
+    <button type="button" data-audio-toggle data-mixer-toggle="audioMuted" aria-label="遊戲音效" aria-pressed="true">音效 開</button>
+  </div>
+  <div class="mixer-channel">
+    <label class="mixer-level"><span>配樂</span><input type="range" min="0" max="100" value="36" data-mixer-level="musicVolume" /></label>
+    <button type="button" data-mixer-toggle="musicMuted" aria-label="遊戲配樂" aria-pressed="true">配樂 開</button>
+  </div>
+</fieldset>

@@ -88,11 +88,13 @@ function pageHarness() {
     click(`[data-roster-tile="${index}"]`);
     click(`[data-confirm-pick=p${id}]`);
   };
-  const begin = (one = 'hibiscus', two = 'casuarina') => {
+  const begin = async (one = 'hibiscus', two = 'casuarina') => {
     click('[data-back-setup]');
     select(1, one);
     select(2, two);
     click('[data-start-fight]');
+    for (let i = 0; q('[data-match]').hidden && i < 450; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    if (q('[data-match]').hidden) throw new Error(q('[data-fight-loading]').textContent);
   };
   const go = () => step(196);
   const gap = () => Math.abs(player(1).x - player(2).x);
@@ -115,12 +117,17 @@ function pageHarness() {
   const charge = id => { key(controls[id].charge); step(72); key(controls[id].charge, false); step(); };
   const pause = () => click('[data-pause]');
   const resume = () => click('[data-overlay-primary]');
-  Object.assign(window, { q, step, key, tap, player, click, begin, go, gap, advanceUntil, controls, toward, approach, charge, pause, resume, frames });
+  async function mapTrials(items, trial) {
+    const results = [];
+    for (const item of items) results.push(await trial(item));
+    return results;
+  }
+  Object.assign(window, { mapTrials, q, step, key, tap, player, click, begin, go, gap, advanceUntil, controls, toward, approach, charge, pause, resume, frames });
 }
 
 async function evaluate(fn, ...args) {
   const call = '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')';
-  const response = await cdp('Runtime.evaluate', { expression: call, returnByValue: true });
+  const response = await cdp('Runtime.evaluate', { expression: call, returnByValue: true, awaitPromise: true });
   if (response.exceptionDetails) throw Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text);
   return response.result.value;
 }
@@ -163,10 +170,38 @@ try {
 
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]]) {
     await openFight(width, height);
-    const jumps = await evaluate(() => {
+    const entryVisible = await evaluate(() => ['[data-quick-fight]', '[data-selection-status]'].every(selector =>
+      q(selector).getBoundingClientRect().bottom <= innerHeight));
+    assert.ok(entryVisible, 'Quick match and both selections must be visible on the first screen');
+    const skillGuide = await evaluate(() => {
+      const trigger = q('[data-setup] [data-open-skill-guide]');
+      trigger.focus(); trigger.click();
+      const dialog = q('[data-skill-guide]');
+      const search = q('[data-skill-search]');
+      const rows = [...dialog.querySelectorAll('[data-skill-fighter]')];
+      const roster = JSON.parse(q('#plant-fight-roster').textContent);
+      const overview = rows.length === roster.length && roster.every(fighter => {
+        const row = rows.find(row => row.dataset.skillFighter === fighter.id);
+        return row && row.cells.length === 4 && fighter.basicMoveNames.every(move => row.cells[1].textContent.includes(move))
+          && row.cells[2].textContent.includes(fighter.secondary.name) && row.cells[3].textContent.includes(fighter.special.name)
+          && row.querySelector('a').href.endsWith(`/plants/${fighter.slug}/`);
+      });
+      const results = q('[data-skill-results]');
+      const fits = results.clientWidth >= results.scrollWidth && dialog.getBoundingClientRect().bottom <= innerHeight;
+      const filter = value => {
+        search.value = value; search.dispatchEvent(new Event('input'));
+        return rows.filter(row => !row.hidden).map(row => row.dataset.skillFighter);
+      };
+      const found = filter('呼吸根陣');
+      const empty = filter('沒有這個招式').length === 0 && !q('[data-skill-empty]').hidden;
+      dialog.close();
+      return { overview, fits, found, empty, returnedFocus: document.activeElement === trigger };
+    });
+    assert.deepEqual(skillGuide, { overview: true, fits: true, found: ['avicennia'], empty: true, returnedFocus: true });
+    const jumps = await evaluate(async () => {
       const results = [];
       for (const jumper of [1, 2]) {
-        begin();
+        await begin();
         go();
         const target = 3 - jumper;
         const middle = q('[data-stage]').clientWidth / 2;
@@ -204,13 +239,21 @@ try {
       assert.equal(jump.before, jump.after, 'A stationary fighter must keep its horizontal position');
       assert.ok(jump.clearedAtCrossover && jump.landed && jump.facing, JSON.stringify(jump));
     }
+    assert.ok(await evaluate(() => ['.match-hud', '.fight-stage', '[data-pause]'].every(selector => {
+      const box = q(selector).getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight;
+    })), 'HUD, full ground and pause must fit at once');
+    assert.ok(await evaluate(() => {
+      const pause = q('[data-pause]').getBoundingClientRect();
+      return pause.width >= 44 && pause.height >= 44 && getComputedStyle(q('.pause-icon')).display !== 'none';
+    }), 'The pause control must be visible and large enough to tap');
     console.log(`${width}×${height} crossover (P1/P2 from both sides): ${JSON.stringify(jumps)}`);
   }
 
   await openFight(1440, 900);
-  const landings = await evaluate(() => {
+  const landings = await evaluate(async () => {
     const cases = {};
-    begin(); go();
+    await begin(); go();
     approach(80);
     step(20);
     key('KeyD'); tap('KeyW');
@@ -219,19 +262,19 @@ try {
     const before = player(2).x;
     advanceUntil(() => player(1).y === 0);
     cases.overhead = [before, player(2).x, Math.round(gap())];
-    begin(); go();
+    await begin(); go();
     key('ArrowRight'); step(130); key('ArrowRight', false);
     const corner = player(2).x;
     key('KeyD'); advanceUntil(() => gap() <= 80.001); tap('KeyW');
     advanceUntil(() => player(1).y === 0);
     key('KeyD', false);
     cases.corner = [corner, player(2).x, Math.round(gap()), player(1).x < corner];
-    begin(); go();
+    await begin(); go();
     key('KeyD'); advanceUntil(() => gap() <= 80.001);
     key('KeyW'); key('ArrowUp'); step(100);
     key('KeyD', false); key('KeyW', false); key('ArrowUp', false);
     cases.sameHeight = [player(1).x < player(2).x, Math.round(gap())];
-    begin('dactyloctenium', 'rhizophora'); go(); approach(80);
+    await begin('dactyloctenium', 'rhizophora'); go(); approach(80);
     step(20);
     const escaping = player(2).x;
     key('KeyD'); key('ArrowRight'); step(8);
@@ -244,8 +287,8 @@ try {
   assert.ok(landings.pursuit[1] > landings.pursuit[0] && Math.abs(landings.pursuit[2] - 80) < .01);
   console.log('Landing, corner and pursuit:', landings);
 
-  const countdown = await evaluate(() => {
-    begin();
+  const countdown = await evaluate(async () => {
+    await begin();
     const names = [q('[data-callout]').textContent];
     const before = player(1).x;
     key('KeyD'); step(60); key('KeyD', false);
@@ -264,10 +307,10 @@ try {
   assert.deepEqual(countdown, { names: ['3', '2', '2', '1', '開戰！'], locked: true, canMove: true, callbacks: 1 });
 
   for (const attacker of [1, 2]) {
-    const timings = await evaluate(id => {
+    const timings = await evaluate(async id => {
       const target = 3 - id;
-      const trial = mode => {
-        begin();
+      const trial = async mode => {
+        await begin();
         go();
         approach(mode === 'near' || mode === 'guard' || mode === 'trade' ? 80 : 126, id);
         if (mode === 'guard') key(controls[id].guard);
@@ -283,13 +326,13 @@ try {
         key(controls[id].guard, false);
         return [player(id).hp, player(target).hp];
       };
-      return ['late', 'near', 'far', 'recovery', 'guard', 'trade'].map(trial);
+      return mapTrials(['late', 'near', 'far', 'recovery', 'guard', 'trade'], trial);
     }, attacker);
     assert.deepEqual(timings, [[100, 96], [100, 96], [100, 100], [100, 100], [100, 100], [96, 100]], `P${attacker} attack timings`);
   }
 
-  const impact = await evaluate(() => {
-    begin(); go();
+  const impact = await evaluate(async () => {
+    await begin(); go();
     tap('KeyF'); step(40);
     const whiff = !q('.hit-burst, .guard-burst, [data-hit-stop]') && player(2).hp === 100;
     key('ArrowRight'); step(150); key('ArrowRight', false);
@@ -310,11 +353,11 @@ try {
       combo.push({ size, nearTarget, frozen });
       advanceUntil(() => player(1).phase === 'none');
     }
-    begin(); go(); approach(80); key('ArrowDown'); tap('KeyF');
+    await begin(); go(); approach(80); key('ArrowDown'); tap('KeyF');
     advanceUntil(() => !!q('.guard-burst'));
     const guard = !q('.combo-pop, .hit-burst') && player(2).action === 'guard' && player(2).hp === 98.72;
     key('ArrowDown', false);
-    begin(); go(); approach(80); tap('KeyF');
+    await begin(); go(); approach(80); tap('KeyF');
     advanceUntil(() => !!q('[data-hit-stop]'));
     const x = player(2).x;
     step(2);
@@ -327,10 +370,69 @@ try {
   assert.ok(impact.whiff && impact.guard && impact.heldPose && impact.recoil && impact.combo.every(hit => hit.nearTarget), JSON.stringify(impact));
   console.log('Contact feedback:', impact);
 
+  const contactAlignment = await evaluate(async () => {
+    const roster = JSON.parse(q('#plant-fight-roster').textContent);
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const errors = [];
+    for (const fighter of roster) {
+      for (const id of [1, 2]) {
+        const target = 3 - id;
+        await begin(fighter.id, fighter.id); go();
+        const fighterView = q(`[data-fighter-view=p${id}]`);
+        const sprite = fighterView.querySelector('.character-sprite');
+        const box = q(`.fight-debug__box--attack.fight-debug__box--p${id}`);
+        const image = new Image();
+        image.src = getComputedStyle(sprite).backgroundImage.slice(5, -2);
+        await image.decode();
+        canvas.width = image.width;
+        canvas.height = image.height;
+        ctx.drawImage(image, 0, 0);
+
+        // Queue all three swings at a distance, then inspect the live atlas and
+        // combat box on each swing's first active frame.
+        for (let i = 0; i < 3; i++) { key(controls[id].attack); key(controls[id].attack, false); }
+        for (let move = 1; move <= 3; move++) {
+          advanceUntil(() => player(id).phase === 'active' && Number(fighterView.dataset.comboStep) === move);
+          const style = getComputedStyle(sprite);
+          const facingRight = player(id).face === 'right';
+          const edge = parseFloat(box.style.left) + (facingRight ? parseFloat(box.style.width) : 0);
+          const centerY = parseFloat(box.style.bottom) + parseFloat(box.style.height) / 2;
+          const floor = q('[data-stage]').clientHeight * .01;
+          const tip = new DOMPoint(edge - player(id).x, floor - centerY)
+            .matrixTransform(new DOMMatrix(style.transform).inverse());
+          const column = Math.round(parseFloat(style.backgroundPositionX) * .03);
+          const row = Math.round(parseFloat(style.backgroundPositionY) * .03);
+          const atlasX = Math.round((column + .5 + tip.x / sprite.clientWidth) * image.width / 4);
+          const atlasY = Math.round((row + 1 + tip.y / sprite.clientHeight) * image.height / 4);
+          const pixels = ctx.getImageData(atlasX - 3, atlasY - 3, 7, 7).data;
+          if (column !== move - 1 || row !== 2 || !pixels.some((alpha, i) => i % 4 === 3 && alpha > 180)) {
+            errors.push([fighter.id, id, move, 'strike box tip on transparent sprite pixel', atlasX, atlasY]);
+          }
+          if (player(target).hp !== 100) errors.push([fighter.id, id, move, 'far target took damage']);
+        }
+
+        await begin(fighter.id, fighter.id); go(); approach(80, id);
+        for (let i = 0; i < 3; i++) { key(controls[id].attack); key(controls[id].attack, false); }
+        step(100);
+        if (player(target).hp !== 84) errors.push([fighter.id, id, 'close combo did not deal 16 damage', player(target).hp]);
+      }
+    }
+    return errors;
+  });
+  assert.deepEqual(contactAlignment, []);
+
+  const jumpContact = await evaluate(async () => mapTrials(['melaleuca', 'dactyloctenium'], async fighter => {
+    await begin(fighter, 'hibiscus'); go(); approach(80);
+    tap('ArrowUp'); step(2); tap('KeyF'); step(8);
+    return player(2).hp;
+  }));
+  assert.deepEqual(jumpContact, [96, 100], 'the high jab clips a rising fighter, the low sweep passes beneath');
+
   for (const attacker of [1, 2]) {
-    const rhythm = await evaluate(id => {
+    const rhythm = await evaluate(async id => {
       const target = 3 - id;
-      begin(); go(); approach(80, id);
+      await begin(); go(); approach(80, id);
       const press = controls[id].attack;
       key(press);
       let startup = 0;
@@ -345,8 +447,8 @@ try {
     }, attacker);
     assert.deepEqual(rhythm, [5, 84, 'none'], 'confirmed midscreen string from short taps during hit stop');
 
-    const burstInputs = await evaluate(id => ['tap', 'hold', 'pause'].map(mode => {
-      begin(); go(); approach(80, id);
+    const burstInputs = await evaluate(async id => mapTrials(['tap', 'hold', 'pause'], async mode => {
+      await begin(); go(); approach(80, id);
       const attack = controls[id].attack;
       key(attack);
       if (mode === 'hold') {
@@ -366,8 +468,8 @@ try {
     }), attacker);
     assert.deepEqual(burstInputs, [84, 96, 96], 'separate taps survive a single frame, held keys do not repeat and pause clears pending links');
 
-    const chainTiming = await evaluate(id => ['hit', 'block', 'miss'].map(contact => {
-      begin(); go();
+    const chainTiming = await evaluate(async id => mapTrials(['hit', 'block', 'miss'], async contact => {
+      await begin(); go();
       const target = 3 - id;
       if (contact !== 'miss') approach(80, id);
       if (contact === 'block') key(controls[target].guard);
@@ -384,8 +486,8 @@ try {
     assert.ok(chainTiming[0] + 5 < chainTiming[1] && Math.abs(chainTiming[1] - chainTiming[2]) <= 1,
       'Only a confirmed hit may shorten recovery: ' + JSON.stringify(chainTiming));
 
-    const recover = await evaluate(id => {
-      begin(); go();
+    const recover = await evaluate(async id => {
+      await begin(); go();
       const direction = toward(id);
       tap(direction); step(2); tap(direction); step(12);
       tap(controls[id].attack);
@@ -395,9 +497,9 @@ try {
     }, attacker);
     assert.deepEqual(recover, ['none', 'startup'], 'late dash input is buffered through recovery');
 
-    const tie = await evaluate(id => {
+    const tie = await evaluate(async id => {
       const opponent = 3 - id;
-      begin('hibiscus', 'hibiscus'); go(); approach(80);
+      await begin('hibiscus', 'hibiscus'); go(); approach(80);
       key(controls[opponent].guard);
       for (let i = 0; i < 5; i++) { tap(controls[id].attack); step(102); }
       key(controls[opponent].guard, false);
@@ -416,10 +518,10 @@ try {
     }, attacker);
     assert.deepEqual(tie, [93.6, 93.6, '本回合平手']);
 
-    const jab = await evaluate(id => {
+    const jab = await evaluate(async id => {
       const target = 3 - id;
-      return [18, 20].map(delay => {
-        begin('avicennia', 'avicennia'); go(); approach(150, id);
+      return mapTrials([18, 20], async delay => {
+        await begin('avicennia', 'avicennia'); go(); approach(150, id);
         tap(controls[id].secondary);
         const warnedX = q('.root-jab-windup').style.left;
         step(delay); tap(controls[target].jump); step(8);
@@ -428,10 +530,10 @@ try {
     }, attacker);
     assert.deepEqual(jab, [[100, true], [93, true]]);
 
-    const snare = await evaluate(id => {
+    const snare = await evaluate(async id => {
       const target = 3 - id;
-      return [true, false].map(guard => {
-        begin(id === 1 ? 'lumnitzera' : 'casuarina', id === 2 ? 'lumnitzera' : 'casuarina');
+      return mapTrials([true, false], async guard => {
+        await begin(id === 1 ? 'lumnitzera' : 'casuarina', id === 2 ? 'lumnitzera' : 'casuarina');
         go(); charge(id); charge(target); approach(170, id);
         if (guard) { key(controls[target].guard); step(); }
         tap(controls[id].special);
@@ -444,9 +546,9 @@ try {
     }, attacker);
     assert.deepEqual(snare, [[95.2, 'dash', true], [85, 'snared', false]]);
 
-    const interruptedDash = await evaluate(id => {
+    const interruptedDash = await evaluate(async id => {
       const dasher = 3 - id;
-      begin(id === 1 ? 'lumnitzera' : 'casuarina', id === 2 ? 'lumnitzera' : 'casuarina');
+      await begin(id === 1 ? 'lumnitzera' : 'casuarina', id === 2 ? 'lumnitzera' : 'casuarina');
       go(); charge(id); charge(dasher); approach(205, id);
       tap(controls[dasher].special); step();
       const started = player(dasher).action === 'dash';
@@ -460,10 +562,10 @@ try {
     }, attacker);
     assert.deepEqual(interruptedDash, [true, 'snared', true, 100, 85, 'idle']);
 
-    const wind = await evaluate(id => {
+    const wind = await evaluate(async id => {
       const shooter = 3 - id;
-      return ['terminalia', 'crinum'].map(fighter => {
-        begin(id === 1 ? fighter : 'casuarina', id === 2 ? fighter : 'casuarina');
+      return mapTrials(['terminalia', 'crinum'], async fighter => {
+        await begin(id === 1 ? fighter : 'casuarina', id === 2 ? fighter : 'casuarina');
         go(); charge(id); approach(160, id);
         tap(controls[id].special);
         if (fighter === 'terminalia') step();
@@ -478,9 +580,9 @@ try {
     }, attacker);
     assert.deepEqual(wind, [[true, true, 100, 90], [true, true, 100, 89]]);
 
-    const airborneJab = await evaluate(id => [false, true].map(evade => {
+    const airborneJab = await evaluate(async id => mapTrials([false, true], async evade => {
       const target = 3 - id;
-      begin('avicennia', 'avicennia'); go(); approach(170, id);
+      await begin('avicennia', 'avicennia'); go(); approach(170, id);
       tap(controls[id].jump); step(18);
       const airborne = player(id).y > 200;
       tap(controls[id].secondary);
@@ -493,8 +595,8 @@ try {
     assert.deepEqual(airborneJab, [[true, '12px', '22px', true, 93], [true, '12px', '22px', true, 100]]);
   }
 
-  const dash = await evaluate(() => [false, true].map(interrupt => {
-    begin(); go(); tap('KeyD'); step(2); tap('KeyD'); step(2);
+  const dash = await evaluate(async () => mapTrials([false, true], async interrupt => {
+    await begin(); go(); tap('KeyD'); step(2); tap('KeyD'); step(2);
     if (interrupt) { pause(); step(30); resume(); }
     tap('KeyF'); step(8);
     return [player(1).x, player(1).action];
@@ -502,25 +604,25 @@ try {
   assert.deepEqual(dash[0], dash[1]);
   assert.equal(dash[1][1], 'dash');
 
-  const interrupted = await evaluate(() => {
-    begin('casuarina-long-branch', 'hibiscus'); go(); charge(1); approach(80);
+  const interrupted = await evaluate(async () => {
+    await begin('casuarina-long-branch', 'hibiscus'); go(); charge(1); approach(80);
     tap('KeyH'); step(11); tap('Digit1');
     advanceUntil(() => player(1).hp < 100); step(65);
     return [player(1).hp, player(2).hp];
   });
   assert.deepEqual(interrupted, [96, 100]);
 
-  const stance = await evaluate(() => {
-    begin('melaleuca', 'hibiscus'); go(); key('KeyR'); step(280);
+  const stance = await evaluate(async () => {
+    await begin('melaleuca', 'hibiscus'); go(); key('KeyR'); step(280);
     const before = player(1).x;
     tap('KeyD'); tap('KeyH'); key('KeyR', false); step(65);
     key('KeyD'); step(30); key('KeyD', false);
     return { moved: player(1).x > before, armorX: parseFloat(q('.bark-armor-effect').style.left), x: player(1).x };
   });
   assert.ok(stance.moved && Math.abs(stance.armorX - stance.x) < .001, JSON.stringify(stance));
-  const bloom = await evaluate(() => {
-    return [false, true].map(dodge => {
-      begin('thespesia', 'hibiscus'); go(); charge(1); approach(220); tap('KeyH');
+  const bloom = await evaluate(async () => {
+    return mapTrials([false, true], async dodge => {
+      await begin('thespesia', 'hibiscus'); go(); charge(1); approach(220); tap('KeyH');
       const mark = q('.flower-bloom-windup').style.left;
       if (dodge) key('ArrowRight');
       advanceUntil(() => !!q('.flower-bloom-effect'));
@@ -530,8 +632,8 @@ try {
   });
   assert.deepEqual(bloom, [[true, 87], [true, 100]]);
 
-  const finish = await evaluate(() => {
-    begin(); go(); key('ArrowRight'); step(160); key('ArrowRight', false); approach(80);
+  const finish = await evaluate(async () => {
+    await begin(); go(); key('ArrowRight'); step(160); key('ArrowRight', false); approach(80);
     for (let i = 0; i < 1500 && player(2).hp > 0; i++) tap('KeyF');
     const atContact = [player(2).hp, q('[data-overlay]').hidden, !!q('.hit-burst'), q('[data-callout]').textContent];
     const x = player(1).x;
@@ -540,7 +642,7 @@ try {
   });
   assert.deepEqual(finish, { atContact: [0, true, true, 'KO'], locked: true, winner: 'P1 黃槿 拿下本回合', round: '第 一 回合' });
 
-  await evaluate(() => { begin(); go(); approach(80); tap('KeyF'); step(60); q('[data-pause]').focus(); pause(); });
+  await evaluate(async () => { await begin(); go(); approach(80); tap('KeyF'); step(60); q('[data-pause]').focus(); pause(); });
   const dialogFocus = () => evaluate(() => document.activeElement.dataset.overlayPrimary !== undefined);
   assert.ok(await dialogFocus());
   const sendKey = async (key, code, vkey) => {
@@ -549,12 +651,20 @@ try {
   await sendKey('Tab', 'Tab', 9);
   assert.ok(await evaluate(() => document.activeElement.hasAttribute('data-overlay-secondary')));
   await sendKey('Tab', 'Tab', 9);
+  assert.ok(await evaluate(() => document.activeElement.hasAttribute('data-open-skill-guide')));
+  await sendKey(' ', 'Space', 32);
+  assert.ok(await evaluate(() => q('[data-skill-guide]').open && frames.size === 0));
+  await sendKey('Escape', 'Escape', 27);
+  assert.ok(await evaluate(() => !q('[data-skill-guide]').open && q('[data-overlay]').open && frames.size === 0));
+  await sendKey('Tab', 'Tab', 9);
+  assert.equal(await evaluate(() => document.activeElement.dataset.mixerLevel), 'masterVolume');
+  for (let i = 0; i < 5; i++) await sendKey('Tab', 'Tab', 9);
   assert.ok(await dialogFocus());
   await sendKey(' ', 'Space', 32);
   assert.deepEqual(await evaluate(() => [q('[data-overlay]').hidden, player(2).hp]), [true, 96]);
 
-  await evaluate(() => {
-    begin('melaleuca', 'hibiscus'); go(); approach(320);
+  await evaluate(async () => {
+    await begin('melaleuca', 'hibiscus'); go(); approach(320);
     if (q('[data-plant-fight]').dataset.reducedMotion !== 'true') click('[data-motion-toggle]');
     tap('KeyG');
   });
@@ -570,8 +680,8 @@ try {
   assert.ok(reducedCloud.opacity >= .5 && reducedCloud.hp === 95 && reducedCloud.expired, JSON.stringify(reducedCloud));
   console.log('Release regressions passed: mirrored fractional ties and root strikes, guard, dash pause, modal keyboard, interrupted special, reduced-motion cloud and KO.');
 
-  const planting = await evaluate(() => {
-    begin('pongamia', 'hibiscus'); go(); charge(1);
+  const planting = await evaluate(async () => {
+    await begin('pongamia', 'hibiscus'); go(); charge(1);
     tap('KeyH');
     advanceUntil(() => !!q('.arc-pod-projectile'));
     const getHeight = name => parseFloat(q(name).style.bottom);
@@ -585,7 +695,7 @@ try {
     const secondaryLaunch = getHeight('.arc-pod-projectile');
     step(20);
     const secondaryRaised = getHeight('.arc-pod-projectile');
-    begin('avicennia', 'hibiscus'); go(); approach(150);
+    await begin('avicennia', 'hibiscus'); go(); approach(150);
     tap('KeyG'); step(28);
     const rootHit = player(2).hp;
     step(22);
@@ -596,19 +706,19 @@ try {
     const laterX = player(2).x;
     tap('ArrowRight');
     const recoveredSpeed = player(2).x - laterX;
-    begin('avicennia', 'hibiscus'); go(); charge(1);
+    await begin('avicennia', 'hibiscus'); go(); charge(1);
     tap('ArrowUp'); step(20); tap('KeyH');
     const warning = getHeight('.root-array-warning');
     advanceUntil(() => !!q('.breathing-root-impact'));
     const impact = getHeight('.breathing-root-impact');
-    begin('dactyloctenium', 'hibiscus'); go(); charge(1); approach(260);
+    await begin('dactyloctenium', 'hibiscus'); go(); charge(1); approach(260);
     tap('KeyW'); step(20); tap('KeyH');
     advanceUntil(() => !!q('.sand-whirl-projectile'));
     const sand = getHeight('.sand-whirl-projectile');
     const airborne = player(1).y > 100;
     step(45);
     const sandHit = player(2).hp;
-    begin('dactyloctenium', 'hibiscus'); go(); charge(1); approach(260);
+    await begin('dactyloctenium', 'hibiscus'); go(); charge(1); approach(260);
     tap('ArrowUp'); step(12); tap('KeyH'); step(40);
     const sandEvaded = player(2).hp;
     return { launched, raised, slide, secondaryLaunch, secondaryRaised, rootHit, slowedSpeed, recoveredSpeed, warning, impact, sand, airborne, sandHit, sandEvaded };
@@ -617,17 +727,17 @@ try {
   assert.ok(planting.rootHit === 93 && planting.slowedSpeed > 0 && planting.slowedSpeed < planting.recoveredSpeed * .6, JSON.stringify(planting));
   assert.deepEqual([planting.warning, planting.impact, planting.airborne, planting.sand, planting.sandHit, planting.sandEvaded], [10, 8, true, 38, 88, 100]);
 
-  await evaluate(() => {
-    begin('melaleuca', 'hibiscus'); go(); approach(320);
+  await evaluate(async () => {
+    await begin('melaleuca', 'hibiscus'); go(); approach(320);
     tap('KeyG'); pause();
   });
   await delay(2100);
-  const cloud = await evaluate(() => {
+  const cloud = await evaluate(async () => {
     const frozen = getComputedStyle(q('.pollen-cloud-effect')).animationPlayState === 'paused';
     resume();
     approach(225, 2);
     const hit = player(2).hp;
-    begin('melaleuca', 'hibiscus'); go(); approach(320);
+    await begin('melaleuca', 'hibiscus'); go(); approach(320);
     tap('KeyG'); step(90);
     const expired = !q('.pollen-cloud-effect');
     approach(225, 2);
@@ -635,8 +745,8 @@ try {
   });
   assert.deepEqual(cloud, { frozen: true, hit: 95, expired: true, hp: 100 });
 
-  await evaluate(() => {
-    begin('rhizophora', 'casuarina'); go(); charge(1); approach(325);
+  await evaluate(async () => {
+    await begin('rhizophora', 'casuarina'); go(); charge(1); approach(325);
     tap('KeyH'); advanceUntil(() => !!q('.root-wall-effect')); pause();
   });
   await delay(2750);
@@ -650,10 +760,10 @@ try {
   });
   assert.deepEqual(wall, { frozen: true, hp: 100, expired: true });
 
-  const keyAndMirror = await evaluate(() => {
+  const keyAndMirror = await evaluate(async () => {
     click('[data-back-setup]');
     const shortcuts = [{ ctrlKey: true }, { metaKey: true }, { altKey: true }].every(options => key('KeyF', true, options));
-    begin('hibiscus', 'hibiscus'); go(); approach(80);
+    await begin('hibiscus', 'hibiscus'); go(); approach(80);
     let winner = '';
     for (let round = 0; round < 2; round++) {
       if (round > 0) { resume(); go(); approach(80); }
@@ -664,8 +774,8 @@ try {
   });
   assert.ok(keyAndMirror.shortcuts && keyAndMirror.winner.includes('P2 黃槿 拿下本回合') && keyAndMirror.winner.includes('P2 黃槿 勝出'));
 
-  const inputs = await evaluate(() => {
-    begin('hibiscus', 'hibiscus'); go();
+  const inputs = await evaluate(async () => {
+    await begin('hibiscus', 'hibiscus'); go();
     const beforeDash = player(1).x;
     tap('KeyD'); step(3); tap('KeyD');
     const dash = player(1).action;
@@ -683,8 +793,8 @@ try {
     const tab = await (await fetch(debuggerUrl + 'new?about:blank', { method: 'PUT' })).json();
     await connect(tab);
     await openFight(width, height, true);
-    const initial = await evaluate(() => {
-      begin(); go();
+    const initial = await evaluate(async () => {
+      await begin(); go();
       const arena = q('.fight-stage').getBoundingClientRect();
       const points = ['p1-right', 'p2-left', 'p1-jump', 'p2-jump'].map((action, i) => {
         const box = q('[data-touch=' + action + ']').getBoundingClientRect();
@@ -693,7 +803,7 @@ try {
       return { points, p1: player(1).x, p2: player(2).x, arenaFits: arena.top >= 0 && arena.bottom <= innerHeight,
         buttonsFit: [...document.querySelectorAll("[data-touch]")].every(button => {
           const b = button.getBoundingClientRect();
-          return b.height > 0 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth;
+          return b.height >= 44 && b.width >= 44 && b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth;
         }) };
     });
     assert.ok(initial.arenaFits && initial.buttonsFit, JSON.stringify(initial));
@@ -704,14 +814,36 @@ try {
     await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     assert.ok(moved[0].x > initial.p1 && moved[1].x < initial.p2 && moved.every(fighter => fighter.y > 0),
       `both touch players must move and jump at ${width}×${height}: ${JSON.stringify(moved)}`);
-    const corners = await evaluate(() => {
-      begin('casuarina-long-branch', 'hibiscus'); go();
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: initial.points.slice(0, 2).map(({ id, x, y }) => ({ id, x, y })) });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    assert.deepEqual(await evaluate(() => {
+      const before = [player(1).x, player(2).x]; step(3);
+      return [player(1).x === before[0], player(2).x === before[1]];
+    }), [true, true], 'cancelled touches do not remain held');
+    const simultaneousAttacks = await evaluate(async () => {
+      await begin(); go(); approach(80);
+      return ['p1-right', 'p1-attack', 'p2-left', 'p2-attack'].map((action, i) => {
+        const box = q('[data-touch=' + action + ']').getBoundingClientRect();
+        return { id: i + 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      });
+    });
+    await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: simultaneousAttacks });
+    assert.deepEqual(await evaluate(() => { step(7); return [player(1).hp, player(2).hp]; }), [96, 96],
+      `Both players can press a direction and attack at ${width}×${height}`);
+    await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const corners = await evaluate(async () => {
+      await begin('casuarina-long-branch', 'hibiscus'); go();
       key('KeyA'); key('ArrowRight'); step(180); key('KeyA', false); key('ArrowRight', false);
       tap('KeyG'); step(50); return [gap(), player(2).hp];
     });
     assert.deepEqual(corners, [1156, 100]);
     if (width === 390) {
       for (const [rotatedWidth, rotatedHeight] of [[844, 390], [390, 844]]) {
+        const heldDuringRotation = await evaluate(() => ['p1-right', 'p2-left'].map((action, id) => {
+          const rect = q(`[data-touch=${action}]`).getBoundingClientRect();
+          return { id: id + 1, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        }));
+        await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: heldDuringRotation });
         await cdp('Emulation.setDeviceMetricsOverride', {
           width: rotatedWidth, height: rotatedHeight, deviceScaleFactor: 1, mobile: true,
         });
@@ -721,15 +853,98 @@ try {
             const box = node.getBoundingClientRect();
             return box.height > 0 && box.width > 0 && box.top >= 0 && box.bottom <= h && box.left >= 0 && box.right <= w;
           });
-        }, rotatedWidth, rotatedHeight), 'The live arena and touch buttons must fit after rotation');
+        }, rotatedWidth, rotatedHeight), 'The live arena and touch buttons must fit after rotation').catch(async error => {
+          console.log(await evaluate(() => [...document.querySelectorAll('.fight-stage, [data-touch]')].map(node =>
+            [node.dataset.touch ?? 'stage', node.getBoundingClientRect().toJSON()])));
+          throw error;
+        });
         assert.deepEqual(await evaluate(() => { step(); return [gap(), player(2).hp, frames.size]; }), [1156, 100, 1]);
+        await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
     }
     console.log(`${width}×${height} touch emulation: both players moved and jumped via simultaneous touch.`);
   }
 
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${(() => {
+    const sources = [];
+    const edges = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    const stop = AudioBufferSourceNode.prototype.stop;
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (target, ...args) {
+      edges.push([this, target]);
+      return connect.call(this, target, ...args);
+    };
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.loop) sources.push({ source: this, position: args[1] ?? 0, stopped: false });
+      return start.call(this, ...args);
+    };
+    AudioBufferSourceNode.prototype.stop = function (...args) {
+      const row = sources.find(record => record.source === this);
+      if (row) row.stopped = true;
+      return stop.call(this, ...args);
+    };
+    window.fightAudioProbe = { sources, edges };
+  }).toString()})()` });
   await openFight(1440, 900);
-  await evaluate(() => { begin(); go(); });
+  await evaluate(() => localStorage.setItem('haomeili-plant-fight-preferences-v1', JSON.stringify({ audioMuted: true, reducedMotion: false })));
+  await openFight(1440, 900);
+  const muteControls = ['audioMuted', 'musicMuted'].map(key => `[data-mixer-toggle=${key}]`);
+  assert.deepEqual(await evaluate(selectors => selectors.map(selector => q(selector).getAttribute('aria-pressed')), muteControls), ['false', 'false']);
+  const coldAssets = await evaluate(() => performance.getEntriesByType('resource').map(entry => entry.name).filter(name => name.includes('fight-art')));
+  assert.equal(coldAssets.some(name => /-sheet-/.test(name)), false, 'Cold selection avoids downloading full atlases');
+  assert.equal(coldAssets.filter(name => name.includes('/previews/')).length, 2);
+
+  await cdp('Runtime.evaluate', { expression: "q('[data-practice-start]').click()", userGesture: true });
+  await eventually(() => evaluate(() => q('[data-match]').dataset.practice === 'true'), 'Practice failed to start');
+  const practiceTrial = await evaluate(() => {
+    go(); const before = player(2).x;
+    key('ArrowLeft'); step(12); key('ArrowLeft', false);
+    const still = player(2).x === before;
+    click('[data-practice-dummy]'); approach(80); step();
+    tap('KeyF'); step(30); const guarded = player(2).hp;
+    click('[data-practice-refill]'); const filled = parseFloat(q('[data-energy-fill=p1]').style.width);
+    click('[data-practice-reset]');
+    return { still, guarded, filled, reset: player(2).hp, timer: q('[data-timer]').textContent };
+  });
+  assert.deepEqual(practiceTrial, { still: true, guarded: 98.72, filled: 100, reset: 100, timer: '∞' });
+  await evaluate(() => click('[data-back-setup]'));
+  await cdp('Runtime.evaluate', { expression: "q('[data-quick-fight]').click()", userGesture: true });
+  await eventually(() => evaluate(() => !q('[data-match]').hidden), 'Quick match failed to start');
+  await evaluate(() => go());
+  const activeLoops = () => evaluate(() => fightAudioProbe.sources.filter(row => !row.stopped).length);
+  await eventually(async () => await activeLoops() === 1, 'Music loop failed to start');
+  await evaluate(() => pause());
+  await eventually(async () => await activeLoops() === 0, 'Pause failed to stop the loop after fade');
+  await evaluate(() => resume());
+  await eventually(async () => await activeLoops() === 1, 'Resume failed to restart the loop');
+  assert.ok(await evaluate(() => fightAudioProbe.sources.at(-1).position > 0), 'Resume should restart from a saved nonzero offset');
+  await evaluate(() => { pause(); resume(); pause(); resume(); click('[data-restart]'); go(); });
+  await eventually(async () => await activeLoops() === 1, 'Rapid pause and restart should leave one loop');
+  assert.equal(await evaluate(() => fightAudioProbe.sources.at(-1).position), 0, 'Rematch starts the music from the top');
+  await evaluate(() => {
+    click('[data-mixer-toggle=audioMuted]');
+    const range = q('[data-mixer-level=masterVolume]');
+    range.value = '70';
+    range.dispatchEvent(new Event('input'));
+  });
+  await delay(180);
+  const routing = await evaluate(() => {
+    const { sources, edges } = fightAudioProbe;
+    const music = edges.find(edge => edge[0] === sources.at(-1).source)[1];
+    const effects = edges.find(edge => edge[1] instanceof DynamicsCompressorNode)[0];
+    const master = edges.find(edge => edge[1] instanceof AudioDestinationNode)[0];
+    return [effects.gain.value, music.gain.value, master.gain.value].map(gain => +gain.toFixed(3));
+  });
+  assert.deepEqual(routing, [2, 0, .623]);
+  await evaluate(() => { click('[data-mixer-toggle=audioMuted]'); click('[data-mixer-toggle=musicMuted]'); });
+  await delay(70);
+  assert.deepEqual(await evaluate(() => {
+    const { sources, edges } = fightAudioProbe;
+    const music = edges.find(edge => edge[0] === sources.at(-1).source)[1];
+    const effects = edges.find(edge => edge[1] instanceof DynamicsCompressorNode)[0];
+    return [effects.gain.value, +music.gain.value.toFixed(2)];
+  }), [0, .36]);
   await cdp('Page.navigate', { url: home });
   await eventually(() => evaluate(() => document.readyState === 'complete' && !document.querySelector('[data-stage]')), 'Home did not load');
   const history = await cdp('Page.getNavigationHistory');
@@ -741,7 +956,23 @@ try {
     return { moved: player(1).x > before, time: q('[data-timer]').textContent, callbacks: frames.size };
   });
   assert.deepEqual(afterBack, { moved: true, time: '59', callbacks: 1 });
+  await eventually(async () => await activeLoops() === 1, 'History restore should have one music loop');
+  await openFight(1440, 900);
+  assert.equal(await evaluate(() => q('[data-mixer-level=masterVolume]').value), '70');
+  assert.deepEqual(await evaluate(selectors => selectors.map(selector => q(selector).getAttribute('aria-pressed')), muteControls), ['false', 'true']);
+  await cdp('Network.enable');
+  await cdp('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp('Network.setBlockedURLs', { urls: ['*/fight-art/*-sheet-*.webp', '*/fight-audio/tide-at-dusk.wav'] });
+  await openFight(1440, 900);
+  await cdp('Runtime.evaluate', { expression: "q('[data-quick-fight]').click()", userGesture: true });
+  await eventually(() => evaluate(() => q('[data-fight-loading]').textContent.includes('載入失敗')), 'Atlas failure did not present a retry');
+  assert.ok(await evaluate(() => q('[data-match]').hidden && !q('[data-quick-fight]').disabled));
+  await cdp('Network.setBlockedURLs', { urls: ['*/fight-audio/tide-at-dusk.wav'] });
+  await cdp('Runtime.evaluate', { expression: "q('[data-quick-fight]').click()", userGesture: true });
+  await eventually(() => evaluate(() => !q('[data-match]').hidden), 'Retry should enter even when music fails');
+  assert.deepEqual(await evaluate(() => { go(); tap('KeyD'); return [q('[data-callout]').textContent, frames.size]; }), ['', 1]);
   console.log('Chrome regression passed: countdown, attack timing and guard, plant moves, mirror match, two tablet layouts and back-forward cache.');
+  console.log('Release audio passed: migrated preferences, isolated gain routes, resume offset, rapid pause/restart and one loop after history restore.');
 } finally {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
   browser.kill();

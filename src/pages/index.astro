@@ -77,13 +77,10 @@ const shortCues: Record<string, string> = {
 
     <section class="forest-challenge" aria-labelledby="forest-challenge-title">
       <div class="challenge-copy">
-        <h2 id="forest-challenge-title">好美里閃身戰</h2>
-        <p>滑動換線，跟四種步道植物一起守林；也可選植物進行 AI 練習或雙人對決。</p>
+        <h2 id="forest-challenge-title">保安林閃身戰</h2>
+        <p>選植物進行 AI 練習或雙人同屏對決。</p>
         <div class="challenge-actions">
-          <a class="challenge-link" href={sitePath('game/')}>
-            單人守林挑戰 <span aria-hidden="true">→</span>
-          </a>
-          <a class="challenge-link challenge-link--secondary" href={sitePath('game/duel/')} aria-label="開啟保安林閃身戰 AI 練習與雙人同屏對決">
+          <a class="challenge-link" href={sitePath('game/duel/')} aria-label="開啟保安林閃身戰 AI 練習與雙人同屏對決">
             AI／雙人對決 <span aria-hidden="true">→</span>
           </a>
         </div>
@@ -273,8 +270,6 @@ const shortCues: Record<string, string> = {
     text-decoration: none;
   }
   .challenge-link:hover { color: var(--night); background: #b2ffe3; }
-  .challenge-link--secondary { border: 1px solid #8bd9bd; color: var(--paper); background: transparent; }
-  .challenge-link--secondary:hover { color: var(--night); background: #b2ffe3; }
   .forest-challenge img { display: block; width: 100%; height: 100%; max-height: 220px; object-fit: cover; }
   .trail-game {
     justify-content: start;
