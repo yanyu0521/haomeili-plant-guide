@@ -134,6 +134,108 @@ function pageHarness() {
   Object.assign(window, { mapTrials, q, step, key, tap, player, click, begin, go, gap, advanceUntil, controls, toward, approach, charge, pause, resume, frames, onHurtSurface });
 }
 
+async function gamepadTrial() {
+  const { q, step, click, go, frames, key, tap, approach, player, begin } = window;
+  const devices = Array(4).fill(null);
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => devices });
+  const pad = index => ({
+    index, id: 'Shared model', mapping: 'standard', connected: true, axes: [0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false })),
+  });
+  const connectPad = device => { devices[device.index] = device; window.dispatchEvent(new Event('gamepadconnected')); };
+  const push = (device, index) => {
+    device.buttons[index].pressed = true; step(); device.buttons[index].pressed = false; step();
+  };
+  const expect = (condition, message) => { if (!condition) throw Error(message); };
+  const status = () => q('[data-gamepad-status]').textContent;
+  const first = pad(2), second = pad(0);
+  first.buttons[0].pressed = true;
+  connectPad(first); step();
+  expect(status().includes('P1') && q('[data-confirm-pick=p1]').getAttribute('aria-pressed') === 'false', 'Wake button joins without confirming');
+  first.buttons[0].pressed = false; step();
+  click('[data-swap-gamepads]');
+  expect(q('[data-control-key=p2-attack]').textContent === 'X／□' && q('[data-control-key=p1-attack]').textContent === 'F', 'One pad can play P2 alongside keyboard P1');
+  push(first, 8);
+  connectPad(second);
+  push(first, 15); push(second, 13);
+  expect(q('[data-picker-art=p1]').dataset.fighterId === 'casuarina' && q('[data-picker-art=p2]').dataset.fighterId === 'crinum', 'Each pad moves its own selection cursor');
+  push(first, 14); push(second, 12);
+  push(first, 0); push(second, 0);
+  expect(!q('[data-start-fight]').disabled, 'Both pad confirmations reach the normal match entry');
+  push(first, 9);
+  for (let i = 0; q('[data-match]').hidden && i < 450; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  expect(!q('[data-match]').hidden, 'Start on the controller begins the match');
+  go();
+  const start1 = player(1).x, start2 = player(2).x;
+  first.axes[0] = .2; step(4);
+  expect(player(1).x === start1, 'Stick drift must not walk');
+  first.axes[0] = .8; second.buttons[14].pressed = true; step(5);
+  expect(player(1).x > start1 && player(2).x < start2, 'Two controllers move simultaneously');
+  const travelling = player(1).x;
+  first.axes[0] = .42; second.buttons[14].pressed = false; step(3);
+  expect(player(1).x > travelling && player(1).action !== 'dash', 'Hysteresis keeps a walk stable');
+  first.axes[0] = 0; step();
+  push(first, 0); push(second, 12);
+  expect(player(1).y > 0 && player(2).y > 0, 'Face button and D-pad both jump');
+  step(120);
+  first.buttons[4].pressed = true; step(); key('KeyS'); step();
+  first.buttons[4].pressed = false; step(2);
+  expect(player(1).action === 'guard', 'Releasing the pad must preserve the keyboard guard');
+  key('KeyS', false); step();
+  expect(player(1).action !== 'guard', 'Releasing the final source ends guard');
+  push(second, 14); step(2); push(second, 14);
+  expect(player(2).action === 'dash', 'Double-tapping a direction dashes');
+  step(30); approach(80);
+  first.buttons[2].pressed = true; step(40);
+  expect(player(2).hp === 96, 'Holding attack deals exactly one jab');
+  first.buttons[2].pressed = false; step();
+  await begin(); go(); approach(80);
+  push(second, 2); push(second, 2); push(second, 2); step(90);
+  expect(player(1).hp === 84, 'Fresh pad taps queue all three combo hits');
+  await begin(); go();
+  push(first, 3);
+  expect(!!q('.heart-leaf-projectile'), 'North face button launches secondary');
+  step(60);
+  first.buttons[5].pressed = true; step(100); first.buttons[5].pressed = false; step();
+  const energy = () => parseFloat(q('[data-energy-fill=p1]').style.width);
+  const charged = energy(); push(first, 1);
+  expect(charged >= 40 && Math.abs(charged - energy() - 40) < .1, 'Shoulder charges and east face spends energy on special');
+  push(first, 9);
+  expect(q('[data-overlay]').open && frames.size === 1, 'Pause keeps exactly one menu input loop');
+  push(second, 9);
+  expect(!q('[data-overlay]').open && frames.size === 1, 'Either pad can resume');
+  first.axes[0] = .85; step(3);
+  devices[2] = null; window.dispatchEvent(new Event('gamepaddisconnected'));
+  expect(q('[data-overlay]').open && q('[data-overlay-copy]').textContent.includes('P1'), 'Disconnect pauses and identifies the missing player');
+  first.buttons[9].pressed = true; connectPad(first); step(8);
+  expect(q('[data-overlay]').open && q('[data-control-key=p1-attack]').textContent === 'X／□', 'Reconnecting keeps the seat and suppresses a held Start');
+  first.buttons[9].pressed = false; step(); push(first, 9);
+  const reconnectedX = player(1).x; step(8);
+  expect(player(1).x === reconnectedX, 'A direction held through reconnect requires a fresh input');
+  first.axes[0] = 0; step();
+  window.dispatchEvent(new Event('blur'));
+  second.buttons[9].pressed = true; step(5);
+  window.dispatchEvent(new Event('focus')); step(4);
+  expect(q('[data-overlay]').open, 'A Start press while unfocused cannot resume play');
+  second.buttons[9].pressed = false; step(); push(second, 9);
+  expect(!q('[data-overlay]').open, 'A fresh press after focus works');
+  click('[data-back-setup]'); push(first, 3);
+  expect(q('[data-match]').dataset.practice === 'true' && !q('[data-match]').hidden, 'One pad can enter practice');
+  click('[data-back-setup]');
+  devices[0] = null; window.dispatchEvent(new Event('gamepaddisconnected'));
+  const arcade = pad(1); arcade.mapping = ''; arcade.id = 'USB arcade stick'; connectPad(arcade);
+  expect(q('[data-control-key=p2-attack]').textContent === '鍵 3', 'Raw USB controller shows numbered buttons');
+  const selection = q('[data-picker-art=p2]').dataset.fighterId;
+  arcade.axes[0] = 1; step(); arcade.axes[0] = 0; step();
+  expect(q('[data-picker-art=p2]').dataset.fighterId !== selection, 'Raw USB stick axes can select a fighter');
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => { throw new DOMException('Denied', 'SecurityError'); } });
+  window.dispatchEvent(new Event('gamepaddisconnected')); step();
+  expect(status().includes('無法讀取') && frames.size === 0, 'Denied access preserves the keyboard-only menu');
+  await begin(); go();
+  const x = player(1).x; tap('KeyD');
+  expect(player(1).x > x, 'Keyboard gameplay survives denied Gamepad API access');
+}
+
 async function evaluate(fn, ...args) {
   const call = '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')';
   const response = await cdp('Runtime.evaluate', { expression: call, returnByValue: true, awaitPromise: true });
@@ -176,6 +278,12 @@ try {
   const debuggerUrl = `http://127.0.0.1:${port}/json/`;
   const targets = await (await fetch(debuggerUrl + 'list')).json();
   await connect(targets.find(target => target.type === 'page'));
+
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await openFight(1440, 900);
+  await evaluate(gamepadTrial);
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: false });
+  console.log('Gamepad inputs passed: dual and mixed play, combos, menu controls, disconnect, reconnect and focus.');
 
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]]) {
     await openFight(width, height);

@@ -1,6 +1,7 @@
-import { plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
+import { padButton, plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
 import { getBasicStrikeBox, getFighterHurtboxes, getForwardStrikeBox, getGroundJabStepIn, getRoundOutcome, getStrikeContact, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding, type FightBox } from './plantFightMath';
 import { createFightAudio, fightPreferenceKey, readFightPreferences, type FightPreferences } from './plantFightAudio';
+import { FightGamepads, padLabel } from './plantFightGamepad';
 
 type PlayerId = PlantFightPlayer;
 type InputAction = PlantFightInputAction;
@@ -122,7 +123,9 @@ interface QueuedHit {
 }
 
 const keyBindings: Record<string, InputBinding> = {};
+const padBindings = new Map<number, InputAction>();
 for (const entry of plantFightControlMap) {
+  for (const button of entry.gamepad) padBindings.set(button, entry.action);
   for (const { code } of entry.p1) keyBindings[code] = { player: 'p1', action: entry.action };
   for (const { code } of entry.p2) keyBindings[code] = { player: 'p2', action: entry.action };
 }
@@ -165,7 +168,10 @@ export function initPlantFight() {
   const selected: Record<PlayerId, number> = { p1: 0, p2: 1 };
   const confirmed: Record<PlayerId, boolean> = { p1: false, p2: false };
   let activePicker: PlayerId = 'p1';
-  const held = new Set<string>();
+  const held = new Map<string, Set<string>>();
+  const gamepads = new FightGamepads();
+  let gamepadInputActive = false;
+  let gamepadAvailable = typeof navigator.getGamepads === 'function';
   const pendingPresses = new Set<string>();
   const pendingTaps = new Set<string>();
   const queuedHits: QueuedHit[] = [];
@@ -1582,7 +1588,7 @@ export function initPlantFight() {
     pollenZones.splice(0).forEach((zone) => zone.element.remove());
   }
 
-  function pauseMatch() {
+  function pauseMatch(message = '準備好後繼續這場比賽。') {
     if (phase === 'running' || phase === 'countdown') {
       pausedPhase = phase;
       phase = 'paused';
@@ -1591,7 +1597,7 @@ export function initPlantFight() {
       stopFrameLoop();
       clearLiveInput();
       callout.textContent = '';
-      setOverlay('PAUSED', '對戰暫停', '準備好後繼續這場比賽。', '繼續對戰', () => {
+      setOverlay('PAUSED', '對戰暫停', message, '繼續對戰', () => {
         phase = pausedPhase;
         void audio.resumeMusic();
         hideOverlay();
@@ -1599,6 +1605,7 @@ export function initPlantFight() {
         updateCallout();
         startFrameLoop();
       }, '重新開始', beginMatch);
+      startFrameLoop();
     }
   }
 
@@ -1609,6 +1616,7 @@ export function initPlantFight() {
     queuedHits.length = 0;
     clearTransientCombatEffects();
     phase = 'setup';
+    startFrameLoop();
     delete match.dataset.paused;
     confirmed.p1 = false;
     confirmed.p2 = false;
@@ -1898,8 +1906,12 @@ export function initPlantFight() {
       : countdown > 250.001 ? String(Math.ceil((countdown - 250.001) / 1000)) : '開戰！';
   }
 
+  function needsFrame() {
+    return phase === 'countdown' || phase === 'running' || (gamepadInputActive && gamepads.count > 0);
+  }
+
   function startFrameLoop() {
-    if (frameHandle || (phase !== 'countdown' && phase !== 'running')) return;
+    if (frameHandle || !needsFrame()) return;
     lastFrame = performance.now();
     frameHandle = requestAnimationFrame(tick);
   }
@@ -1913,6 +1925,7 @@ export function initPlantFight() {
     frameHandle = 0;
     // A resize can be visible before the media-query change event is delivered.
     syncArenaOrientation();
+    if (gamepadInputActive && gamepads.count) pollGamepads();
     const deltaMs = Math.min(100, Math.max(0, now - lastFrame));
     let advanced = false;
     lastFrame = now;
@@ -1953,7 +1966,7 @@ export function initPlantFight() {
       drawPlayers();
       updateHud();
     }
-    if (phase === 'countdown' || phase === 'running') frameHandle = requestAnimationFrame(tick);
+    if (!frameHandle && needsFrame()) frameHandle = requestAnimationFrame(tick);
   }
 
   function clearance(id: PlayerId) {
@@ -1977,11 +1990,12 @@ export function initPlantFight() {
     p.action = 'jump';
   }
 
-  function press(player: PlayerId, action: InputAction) {
+  function press(player: PlayerId, action: InputAction, source: string) {
     const token = `${player}-${action}`;
     if (practice && player === 'p2') return;
-    if (held.has(token)) return;
     if (phase !== 'running' || knockoutTime > 0) return;
+    const sources = held.get(token);
+    if (sources) { sources.add(source); return; }
     if (action === 'left' || action === 'right') {
       const p = players[player];
       if (p) {
@@ -2009,15 +2023,18 @@ export function initPlantFight() {
       if (!p || p.attackTime > 0 || p.stunTime > 0 || p.dashTime > 0 || p.movementDashTime > 0 || p.specialTime > 0 || p.snaredTime > 0) return;
       if (p.energy >= 100) { setStatus(`${p.fighter.name} 氣勢已滿！`); return; }
     }
-    held.add(token);
+    held.set(token, new Set([source]));
     if (action === 'left' || action === 'right' || action === 'guard') pendingTaps.add(token);
     if (action === 'attack') players[player].pendingAttackPresses = Math.min(3, players[player].pendingAttackPresses + 1);
     if (action === 'jump' || action === 'secondary' || action === 'special') pendingPresses.add(token);
     if (action === 'charge') setStatus(`${players[player].fighter.name} 正在蓄積氣勢！`);
   }
 
-  function release(player: PlayerId, action: InputAction) {
-    held.delete(`${player}-${action}`);
+  function release(player: PlayerId, action: InputAction, source: string) {
+    const token = `${player}-${action}`;
+    const sources = held.get(token);
+    if (!sources?.delete(source) || sources.size) return false;
+    return held.delete(token);
   }
 
   function clearMovementDashInput() {
@@ -2055,6 +2072,84 @@ export function initPlantFight() {
   function handleSetupInput(player: PlayerId, action: InputAction) {
     if (action === 'attack') confirmPicker(player);
     else movePicker(player, action);
+  }
+
+  function renderGamepadControls() {
+    const assigned: string[] = [];
+    for (const player of ['p1', 'p2'] as const) {
+      const slot = gamepads.forPlayer(player);
+      if (slot) assigned.push(player.toUpperCase());
+      for (const entry of plantFightControlMap) {
+        const label = slot ? entry.gamepad.map(button => padLabel(button, slot.standard)).join(' 或 ')
+          : entry[player].map(key => key.label).join(' / ');
+        for (const key of root.querySelectorAll(`[data-control-key="${player}-${entry.action}"]`)) key.textContent = label;
+      }
+    }
+    const swap = one<HTMLButtonElement>('[data-swap-gamepads]');
+    swap.hidden = !assigned.length;
+    swap.textContent = assigned.length === 1 ? `手把改控 ${assigned[0] === 'P1' ? 'P2' : 'P1'}` : '對調手把';
+    element('[data-pause-shortcut]').textContent = assigned.length ? 'Esc／Start' : 'Esc';
+    const status = element('[data-gamepad-status]');
+    if (!gamepadAvailable) status.textContent = '這個瀏覽器無法讀取手把，可用鍵盤或觸控操作。';
+    else if (!assigned.length) status.textContent = '接好手把後按任一鍵加入，最多支援兩支。';
+    else {
+      const standard = !!(gamepads.forPlayer('p1') ?? gamepads.forPlayer('p2'))?.standard;
+      status.textContent = `${assigned.join('、')} 手把已連接。用方向選角，${padLabel(padButton.south, standard)} 確認，${padLabel(padButton.start, standard)} 開打或暫停，${padLabel(padButton.north, standard)} 進入練習。`;
+    }
+  }
+
+  function swapGamepadPlayers() {
+    if (phase !== 'setup' || matchLoading) return;
+    gamepads.swapPlayers();
+    renderGamepadControls();
+  }
+
+  function pollGamepads(syncOnly = false) {
+    let devices: readonly (Gamepad | null)[] = [];
+    let available = typeof navigator.getGamepads === 'function';
+    try { if (available) devices = navigator.getGamepads(); }
+    catch { available = false; } // An embedding page may disable gamepad access.
+    const inputPhase = phase;
+    const guideWasOpen = skillGuide.open;
+    const { edges, lost, changed } = gamepads.sample(devices, syncOnly);
+    if (changed || available !== gamepadAvailable) {
+      gamepadAvailable = available;
+      renderGamepadControls();
+    }
+    const missing = lost.find(player => !(practice && player === 'p2'));
+    if (missing) pauseMatch(`${missing.toUpperCase()} 手把已中斷。可重新連接手把，或用鍵盤繼續。`);
+    for (const { player, button, pressed } of edges) {
+      const action = padBindings.get(button);
+      const source = `pad-${button}`;
+      if (!pressed) {
+        if (action) release(player, action, source);
+        continue;
+      }
+      if (phase !== inputPhase || matchLoading) continue;
+      if (guideWasOpen) {
+        if (button === padButton.east || button === padButton.start) skillGuide.close();
+      } else if (phase === 'setup') {
+        if (button === padButton.select) { swapGamepadPlayers(); break; }
+        if (button === padButton.start) enterMatch(false, true);
+        else if (button === padButton.south) confirmPicker(player);
+        else if (button === padButton.north && (player === 'p1' || gamepads.count === 1)) {
+          if (player === 'p2') swapGamepadPlayers();
+          enterMatch(true);
+        } else if (button >= padButton.up && button <= padButton.right && action) movePicker(player, action);
+      } else if (overlay.open) {
+        if (button === padButton.start || button === padButton.south) overlayAction?.();
+        else if (button === padButton.east && phase !== 'paused') overlaySecondaryAction?.();
+      } else if (button === padButton.start) pauseMatch();
+      else if (action) press(player, action, source);
+    }
+  }
+
+  function resumeGamepadInput() {
+    if (document.hidden || !document.hasFocus()) return;
+    const wasInactive = !gamepadInputActive;
+    gamepadInputActive = true;
+    pollGamepads(wasInactive);
+    startFrameLoop();
   }
 
   function setActivePicker(player: PlayerId) {
@@ -2121,7 +2216,7 @@ export function initPlantFight() {
     button.setAttribute('aria-pressed', String(practiceGuard));
   });
   one('[data-back-setup]').addEventListener('click', returnToSetup);
-  one('[data-pause]').addEventListener('click', pauseMatch);
+  one('[data-pause]').addEventListener('click', () => pauseMatch());
   one('[data-restart]').addEventListener('click', beginMatch);
   one('[data-overlay-primary]').addEventListener('click', () => overlayAction?.());
   one('[data-overlay-secondary]').addEventListener('click', () => overlaySecondaryAction?.());
@@ -2166,11 +2261,11 @@ export function initPlantFight() {
       if (!event.repeat) handleSetupInput(binding.player, binding.action);
       return;
     }
-    if (!event.repeat) press(binding.player, binding.action);
+    if (!event.repeat) press(binding.player, binding.action, event.code);
   });
   window.addEventListener('keyup', (event) => {
     const binding = keyBindings[event.code];
-    if (binding) release(binding.player, binding.action);
+    if (binding) release(binding.player, binding.action, event.code);
   });
   function clearLiveInput() {
     held.clear();
@@ -2188,17 +2283,23 @@ export function initPlantFight() {
     }
   }
   function recoverInputAfterFocusLoss() {
+    gamepadInputActive = false;
     clearLiveInput();
     if (phase === 'running' || phase === 'countdown') pauseMatch();
+    stopFrameLoop();
   }
   window.addEventListener('blur', recoverInputAfterFocusLoss);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) recoverInputAfterFocusLoss(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) recoverInputAfterFocusLoss();
+    else if (document.hasFocus()) resumeGamepadInput();
+  });
   new ResizeObserver(fitArena).observe(stage.parentElement!);
   function syncArenaOrientation() {
     const nextLandscape = window.innerWidth > window.innerHeight;
     if (nextLandscape === landscape) return;
     landscape = nextLandscape;
     clearLiveInput();
+    if (gamepadInputActive && gamepads.count) pollGamepads(true);
     alignMatch();
   }
   window.matchMedia('(orientation: landscape)').addEventListener('change', syncArenaOrientation);
@@ -2216,6 +2317,16 @@ export function initPlantFight() {
   });
 
   const touchPointers = new Map<number, string>();
+  one('[data-swap-gamepads]').addEventListener('click', swapGamepadPlayers);
+  for (const event of ['gamepadconnected', 'gamepaddisconnected']) window.addEventListener(event, () => {
+    if (!gamepadInputActive) return;
+    pollGamepads();
+    startFrameLoop();
+  });
+  window.addEventListener('focus', resumeGamepadInput);
+  window.addEventListener('pageshow', resumeGamepadInput);
+  if (!gamepadAvailable) renderGamepadControls();
+  resumeGamepadInput();
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-touch]')) {
     const [player, action] = button.dataset.touch!.split('-') as [PlayerId, InputAction];
     const token = button.dataset.touch!;
@@ -2224,12 +2335,13 @@ export function initPlantFight() {
       if (phase !== 'running') return;
       button.setPointerCapture?.(event.pointerId);
       touchPointers.set(event.pointerId, token);
-      press(player, action);
+      press(player, action, 'touch');
     };
     const up = (event: PointerEvent) => {
       event.preventDefault();
       if (!touchPointers.delete(event.pointerId) || [...touchPointers.values()].includes(token)) return;
-      release(player, action);
+      const lastSource = release(player, action, 'touch');
+      if (!lastSource) return;
       if (event.type === 'pointerup') return;
       pendingPresses.delete(token);
       pendingTaps.delete(token);

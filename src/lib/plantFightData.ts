@@ -3,26 +3,33 @@ export type FighterSpecialType = 'shield' | 'dash' | 'snare' | 'seed' | 'pod-sli
 export type PlantFightPlayer = 'p1' | 'p2';
 export type PlantFightInputAction = 'left' | 'right' | 'jump' | 'guard' | 'attack' | 'secondary' | 'special' | 'charge';
 
+// Standard Gamepad indices identify physical positions, independently of the printed button symbols.
+export const padButton = {
+  south: 0, east: 1, west: 2, north: 3, leftShoulder: 4, rightShoulder: 5,
+  select: 8, start: 9, up: 12, down: 13, left: 14, right: 15,
+} as const;
+
 export interface FightKeyLabel { code: string; label: string }
 export interface FightControlAction {
   action: PlantFightInputAction;
   label: string;
   p1: FightKeyLabel[];
   p2: FightKeyLabel[];
+  gamepad: number[];
   touchLabel: string;
   touchName: string;
 }
 
-// Input bindings, keyboard legends, and touch controls all read this one table.
+// Input and on-screen legends share these bindings.
 export const plantFightControlMap: FightControlAction[] = [
-  { action: 'left', label: '左移', p1: [{ code: 'KeyA', label: 'A' }], p2: [{ code: 'ArrowLeft', label: '←' }], touchLabel: '←', touchName: '向左' },
-  { action: 'right', label: '右移', p1: [{ code: 'KeyD', label: 'D' }], p2: [{ code: 'ArrowRight', label: '→' }], touchLabel: '→', touchName: '向右' },
-  { action: 'jump', label: '跳躍', p1: [{ code: 'KeyW', label: 'W' }], p2: [{ code: 'ArrowUp', label: '↑' }], touchLabel: '跳', touchName: '跳躍' },
-  { action: 'guard', label: '防守', p1: [{ code: 'KeyS', label: 'S' }], p2: [{ code: 'ArrowDown', label: '↓' }], touchLabel: '防', touchName: '防守' },
-  { action: 'attack', label: '連段', p1: [{ code: 'KeyF', label: 'F' }], p2: [{ code: 'Digit1', label: '1' }, { code: 'Numpad1', label: '小鍵盤 1' }], touchLabel: '連', touchName: '連段攻擊' },
-  { action: 'secondary', label: '副攻', p1: [{ code: 'KeyG', label: 'G' }], p2: [{ code: 'Digit2', label: '2' }, { code: 'Numpad2', label: '小鍵盤 2' }], touchLabel: '副', touchName: '副攻' },
-  { action: 'charge', label: '蓄氣', p1: [{ code: 'KeyR', label: 'R' }], p2: [{ code: 'Digit3', label: '3' }, { code: 'Numpad3', label: '小鍵盤 3' }], touchLabel: '氣', touchName: '蓄積氣勢' },
-  { action: 'special', label: '必殺', p1: [{ code: 'KeyH', label: 'H' }], p2: [{ code: 'Digit4', label: '4' }, { code: 'Numpad4', label: '小鍵盤 4' }], touchLabel: '必', touchName: '植物必殺技' },
+  { action: 'left', label: '左移', p1: [{ code: 'KeyA', label: 'A' }], p2: [{ code: 'ArrowLeft', label: '←' }], gamepad: [padButton.left], touchLabel: '←', touchName: '向左' },
+  { action: 'right', label: '右移', p1: [{ code: 'KeyD', label: 'D' }], p2: [{ code: 'ArrowRight', label: '→' }], gamepad: [padButton.right], touchLabel: '→', touchName: '向右' },
+  { action: 'jump', label: '跳躍', p1: [{ code: 'KeyW', label: 'W' }], p2: [{ code: 'ArrowUp', label: '↑' }], gamepad: [padButton.up, padButton.south], touchLabel: '跳', touchName: '跳躍' },
+  { action: 'guard', label: '防守', p1: [{ code: 'KeyS', label: 'S' }], p2: [{ code: 'ArrowDown', label: '↓' }], gamepad: [padButton.down, padButton.leftShoulder], touchLabel: '防', touchName: '防守' },
+  { action: 'attack', label: '連段', p1: [{ code: 'KeyF', label: 'F' }], p2: [{ code: 'Digit1', label: '1' }, { code: 'Numpad1', label: '小鍵盤 1' }], gamepad: [padButton.west], touchLabel: '連', touchName: '連段攻擊' },
+  { action: 'secondary', label: '副攻', p1: [{ code: 'KeyG', label: 'G' }], p2: [{ code: 'Digit2', label: '2' }, { code: 'Numpad2', label: '小鍵盤 2' }], gamepad: [padButton.north], touchLabel: '副', touchName: '副攻' },
+  { action: 'charge', label: '蓄氣', p1: [{ code: 'KeyR', label: 'R' }], p2: [{ code: 'Digit3', label: '3' }, { code: 'Numpad3', label: '小鍵盤 3' }], gamepad: [padButton.rightShoulder], touchLabel: '氣', touchName: '蓄積氣勢' },
+  { action: 'special', label: '必殺', p1: [{ code: 'KeyH', label: 'H' }], p2: [{ code: 'Digit4', label: '4' }, { code: 'Numpad4', label: '小鍵盤 4' }], gamepad: [padButton.east], touchLabel: '必', touchName: '植物必殺技' },
 ];
 
 export interface ProjectileAttackDefinition {

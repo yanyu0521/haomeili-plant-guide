@@ -46,6 +46,10 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
           <button type="button" class="fight-setting" data-start-fight disabled><span>開始對戰</span></button>
           <button type="button" class="fight-setting" data-open-skill-guide aria-haspopup="dialog">技能總表</button>
         </div>
+        <div class="gamepad-setup">
+          <span role="status" data-gamepad-status>接好手把後按任一鍵加入，最多支援兩支。</span>
+          <button type="button" class="fight-setting" data-swap-gamepads hidden>對調手把</button>
+        </div>
         <p class="fight-loading" data-fight-loading role="status" hidden></p>
       </div>
 
@@ -103,12 +107,12 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
         <p class="setup-hint">{selectionHint}</p>
         <div class="setup-round-note"><span>BEST OF 3</span><i></i><span>60 SEC / ROUND</span></div>
       </div>
-      <div class="setup-controls" aria-label="鍵盤控制說明">
+      <div class="setup-controls" aria-label="玩家操作說明">
         {(['p1', 'p2'] as const).map((player, index) => (
           <div class={`control-line control-line--${player}`}>
             <span class={`control-player control-player--${player === 'p1' ? 'one' : 'two'}`}>P{index + 1}</span>
             {plantFightControlMap.map((entry) => (
-              <span class="control-chip"><kbd>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
+              <span class="control-chip"><kbd data-control-key={`${player}-${entry.action}`}>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
             ))}
           </div>
         ))}
@@ -177,7 +181,7 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
           <div class={`control-line control-line--${player}`}>
             <span class={`control-player control-player--${player === 'p1' ? 'one' : 'two'}`}>P{index + 1}</span>
             {plantFightControlMap.map((entry) => (
-              <span class="control-chip"><kbd>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
+              <span class="control-chip"><kbd data-control-key={`${player}-${entry.action}`}>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
             ))}
           </div>
         ))}
@@ -185,7 +189,7 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
       <div class="match-status" role="status" aria-live="polite" data-match-status>移動到對手身邊，按攻擊出招。</div>
       <div class="match-footer">
         <p class="plant-fact" data-plant-fact>黃槿耐海風與鹽霧，常見於海岸林。</p>
-        <div class="match-shortcuts"><span><kbd>ESC</kbd> 暫停</span><span>按住 {keyLabels('p1', 'charge')}／{keyLabels('p2', 'charge')} 蓄氣・40% 氣勢放必殺</span><span>跳躍＋方向鍵越人・方向鍵連按兩次衝刺</span></div>
+        <div class="match-shortcuts"><span><kbd data-pause-shortcut>Esc</kbd> 暫停</span><span>按住蓄氣鍵，40% 氣勢可放必殺</span><span>跳躍＋方向鍵越人・方向連按兩次衝刺</span></div>
       </div>
       <dialog class="fight-overlay" data-overlay hidden aria-labelledby="fight-result-title">
         <div class="overlay-panel">

@@ -1632,6 +1632,8 @@
 .setup-entry-actions .start-fight { justify-content: center; min-width: 0; padding: 0 14px; }
 .setup-entry-actions .fight-setting { min-height: 44px; font-size: 12px !important; }
 .setup-entry-actions :disabled { opacity: .55; }
+.gamepad-setup { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; margin-top: 8px; color: #cbd7e6; font-size: 12px; }
+.gamepad-setup .fight-setting { min-height: 28px; }
 .fight-loading { margin: 8px 0 0; color: #ffd977; font-size: 12px; }
 .plant-fight .pick-art[data-picker-art] {
   background-image: var(--pick-preview);
