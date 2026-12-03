@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { basicAttackDefinitions, plantFightControlMap, plantFightRoster } from '../src/lib/plantFightData';
-import { getRoundOutcome, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding } from '../src/lib/plantFightMath';
+import { getBasicStrikeBox, getFighterHurtboxes, getForwardStrikeBox, getGroundJabStepIn, getRoundOutcome, getStrikeContact, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding } from '../src/lib/plantFightMath';
 
 const fightArtDirectory = join(process.cwd(), 'public', 'fight-art');
 const guidePlants = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'plants.json'), 'utf8')) as Array<{ slug: string; status: string; order: number }>;
@@ -58,11 +58,60 @@ assert.deepEqual(separateLanding({ p1: 300, p2: 310 }, 'p2', gap, 58, 700, true)
 assert.deepEqual(separateLanding({ p1: 695, p2: 690 }, 'p1', gap, 58, 700, true), { p1: 610, p2: 690 }, 'a corner landing returns the jumper to the available side');
 
 const groundedP1 = { x: 0, y: 0, facing: 1 as const };
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 120, y: 0, facing: -1 }, 48, 76), true, 'the first attack must reach its exact range');
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 120.01, y: 0, facing: -1 }, 48, 76), false, 'a target outside the first attack range must whiff');
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 120, y: 76, facing: -1 }, 48, 76), true, 'vertical range boundary is inclusive');
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 120, y: 76.01, facing: -1 }, 48, 76), false, 'a jump above the first attack box must evade');
-assert.equal(overlapsForwardHitbox(groundedP1, { x: -40, y: 0, facing: -1 }, 48, 76), false, 'an attacker must not hit behind its facing direction');
+for (const [facing, targetFacing] of [[1, -1], [-1, 1]] as const) {
+  const attacker = { x: 400, y: 40, facing, fighter: plantFightRoster.find(fighter => fighter.id === 'rhizophora')! };
+  const defender = { facing: targetFacing, fighter: plantFightRoster.find(fighter => fighter.id === 'pongamia')! };
+  const strike = getBasicStrikeBox(attacker, 1, 200);
+  const contactAt = (distance: number, lift: number) => getStrikeContact(strike,
+    getFighterHurtboxes({ ...defender, x: attacker.x + facing * distance, y: attacker.y + lift }, 200), facing);
+  // At this sprite size the root extends 92 px and the defender's torso projects 32 px.
+  assert.deepEqual(contactAt(124, 0), { x: attacker.x + facing * 92, y: 148 }, 'the root tip can graze the facing edge');
+  assert.equal(contactAt(124.01, 0), undefined, 'a fractional gap between tip and torso is a miss');
+  assert.equal(contactAt(124, 110)?.y, 158, 'the lower edge of an airborne body can graze the top of the strike');
+  assert.equal(contactAt(124, 110.01), undefined, 'a fighter who clears the strike evades it');
+  assert.equal(contactAt(-124, 0), undefined, 'the strike has no reach behind its owner');
+}
+
+const leafFighter = plantFightRoster.find(fighter => fighter.id === 'hibiscus')!;
+const leafFinisher = getBasicStrikeBox({ ...groundedP1, x: 371.123, fighter: leafFighter }, 3, 285);
+const leafContact = (x: number) => getStrikeContact(leafFinisher, getFighterHurtboxes({ x, y: 0, facing: -1, fighter: leafFighter, action: 'attack' }, 285), 1);
+assert.ok(leafContact(563.74175), 'coincident fractional edges still touch after mirroring the head');
+assert.equal(leafContact(563.75175), undefined, 'a real 0.01 px gap is still a miss');
+
+const fistFighter = plantFightRoster.find(fighter => fighter.id === 'casuarina')!;
+for (const [facing, targetFacing] of [[1, -1], [-1, 1]] as const) {
+  const target = { x: facing * 195, y: 0, facing: targetFacing, fighter: fistFighter };
+  const afterStep = { x: facing * leafFighter.basicAttacks[1].stepIn, y: 0, facing, fighter: leafFighter };
+  const jab = getBasicStrikeBox(afterStep, 1, 285);
+  assert.ok(getStrikeContact(jab, getFighterHurtboxes(target, 285), facing), 'the leaf meets the extended fist at the pictured gap');
+  assert.equal(getStrikeContact({ ...jab, bottom: 160 }, getFighterHurtboxes(target, 285), facing), undefined, 'the space above the extended fist is clear');
+  assert.equal(getStrikeContact(jab, getFighterHurtboxes({ ...target, x: facing * 220 }, 285), facing), undefined, 'a step back takes the fist out of range');
+}
+
+for (const attacker of plantFightRoster) {
+  for (const defender of plantFightRoster) {
+    const stride = getGroundJabStepIn(attacker, 285, defender, 285);
+    for (const [facing, targetFacing] of [[1, -1], [-1, 1]] as const) {
+      const jab = getBasicStrikeBox({ x: 400 + facing * stride, y: 0, facing, fighter: attacker }, 1, 285);
+      for (const distance of [195.633, 198]) {
+        const target = { x: 400 + facing * distance, y: 0, facing: targetFacing, fighter: defender };
+        assert.ok(getStrikeContact(jab, getFighterHurtboxes(target, 285), facing),
+          `${attacker.name}'s standing jab must reach ${defender.name} from ${distance} facing ${facing}`);
+      }
+    }
+  }
+}
+
+// Even the lowest standing fighter must be reachable at ground body contact.
+for (const attacker of plantFightRoster) {
+  for (const step of [1, 2, 3] as const) {
+    const strike = getBasicStrikeBox({ ...groundedP1, fighter: attacker }, step, 285);
+    for (const target of plantFightRoster) {
+      const hurt = getFighterHurtboxes({ x: gap, y: 0, facing: -1, fighter: target }, 285);
+      assert.ok(getStrikeContact(strike, hurt, 1), `${attacker.name} step ${step} must reach a standing ${target.name} at point blank`);
+    }
+  }
+}
 
 assert.deepEqual(Object.values(basicAttackDefinitions).map(({ startupMs }) => Math.ceil(startupMs * 60 / 1000)), [5, 7, 10], 'first damaging frame of each basic attack at 60 Hz');
 assert.deepEqual(Object.values(basicAttackDefinitions).map(({ damage }) => damage), [4, 5, 7], 'basic damage must remain at the demo values');
@@ -102,8 +151,13 @@ assert.deepEqual(plantFightControlMap.find(({ action }) => action === 'special')
 const rootSweep = plantFightRoster.find(({ id }) => id === 'lumnitzera')!.secondary;
 assert.equal(rootSweep.id, 'root-sweep');
 assert.equal(rootSweep.damage, 8);
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 184, y: 28, facing: -1 }, rootSweep.reach, rootSweep.verticalReach!), true, 'the root sweep reaches a grounded target at the range and height limit');
-assert.equal(overlapsForwardHitbox(groundedP1, { x: 184, y: 28.01, facing: -1 }, rootSweep.reach, rootSweep.verticalReach!), false, 'a jump above the low root sweep must evade it');
+const sweep = getForwardStrikeBox(groundedP1, 36, rootSweep.reach, rootSweep.melee!.centerHeight, rootSweep.verticalReach!);
+const sweptTarget = plantFightRoster.find(fighter => fighter.id === 'pongamia')!;
+const sweepContact = (x: number, y: number) => getStrikeContact(sweep, getFighterHurtboxes({ x, y, facing: -1, fighter: sweptTarget }, 200), 1);
+assert.deepEqual(sweepContact(180, 28), { x: 148, y: 36 }, 'the outermost root grazes the lifted foot');
+assert.equal(sweepContact(180, 28.01), undefined, 'lifting above the root clears it');
+assert.equal(sweepContact(180.01, 28), undefined, 'stepping beyond the root clears it');
+assert.equal(overlapsForwardHitbox(groundedP1, { x: -40, y: 0, facing: 1 }, 36, 110), false, 'a dash special cannot hit behind the attacker');
 assert.equal(isGroundedFighter(0, 0), true, 'root snare can bind a grounded fighter');
 assert.equal(isGroundedFighter(0, 565), false, 'root snare must not bind a fighter starting a jump');
 assert.equal(isGroundedFighter(1.01, 0), false, 'root snare requires feet on the ground');

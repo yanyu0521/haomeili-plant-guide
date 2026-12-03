@@ -60,6 +60,15 @@ function pageHarness() {
   window.restoredFromCache = false;
   addEventListener('pageshow', event => { window.restoredFromCache = event.persisted; });
   const q = selector => document.querySelector(selector);
+  function onHurtSurface(effect, target, direction) {
+    const x = parseFloat(effect.style.left), y = parseFloat(effect.style.bottom);
+    return [...document.querySelectorAll(`.fight-debug__box--hurt.fight-debug__box--p${target}`)].some(box => {
+      if (box.hidden) return false;
+      const edge = parseFloat(box.style.left) + (direction === 1 ? 0 : parseFloat(box.style.width));
+      const bottom = parseFloat(box.style.bottom);
+      return Math.abs(edge - x) < .01 && y >= bottom - .01 && y <= bottom + parseFloat(box.style.height) + .01;
+    });
+  }
   const step = (count = 1) => {
     for (let i = 0; i < count; i++) {
       time += 1000 / 60 + .000001;
@@ -122,7 +131,7 @@ function pageHarness() {
     for (const item of items) results.push(await trial(item));
     return results;
   }
-  Object.assign(window, { mapTrials, q, step, key, tap, player, click, begin, go, gap, advanceUntil, controls, toward, approach, charge, pause, resume, frames });
+  Object.assign(window, { mapTrials, q, step, key, tap, player, click, begin, go, gap, advanceUntil, controls, toward, approach, charge, pause, resume, frames, onHurtSurface });
 }
 
 async function evaluate(fn, ...args) {
@@ -306,13 +315,133 @@ try {
   });
   assert.deepEqual(countdown, { names: ['3', '2', '2', '1', '開戰！'], locked: true, canMove: true, callbacks: 1 });
 
+  const openingJabs = await evaluate(async () => {
+    const roster = JSON.parse(q('#plant-fight-roster').textContent);
+    const errors = [];
+    let trials = 0;
+    for (const one of roster) {
+      for (const two of roster) {
+        for (const id of [1, 2]) {
+          await begin(one.id, two.id); go(); approach(198, id);
+          const target = 3 - id, startGap = gap(), targetX = player(target).x;
+          tap(controls[id].attack); step(3);
+          const startupHp = player(target).hp;
+          step();
+          const activeHp = player(target).hp, stayed = player(target).x === targetX;
+          step(12);
+          const finalHp = player(target).hp;
+          if (Math.abs(startGap - 195.633) > 3 || !stayed || startupHp !== 100 || activeHp !== 96 || finalHp !== 96) {
+            errors.push({ one: one.id, two: two.id, id, startGap, stayed, startupHp, activeHp, finalHp });
+          }
+          trials++;
+        }
+      }
+    }
+    return { errors, trials };
+  });
+  assert.deepEqual(openingJabs.errors, []);
+  console.log(`Standing jabs at the pictured distance: ${openingJabs.trials} roster and side combinations passed.`);
+
+  const retreatHp = await evaluate(async () => {
+    await begin('crinum', 'leucaena'); go(); approach(198);
+    key('ArrowRight'); tap('KeyF'); step(14); key('ArrowRight', false);
+    return player(2).hp;
+  });
+  assert.equal(retreatHp, 100, 'backing away during the longer step still evades the short jab');
+
+  for (const attacker of [1, 2]) {
+    const screenshotSpacing = await evaluate(async id => mapTrials(['hibiscus', 'casuarina'], async fighter => {
+      const leaf = fighter === 'hibiscus' ? id : 3 - id;
+      return mapTrials([198, 222], async stopAt => {
+        await begin(leaf === 1 ? 'hibiscus' : 'casuarina', leaf === 2 ? 'hibiscus' : 'casuarina');
+        go(); approach(stopAt, leaf); // Walk to the photographed gap (~195) or stand one short step farther away.
+        const start = gap(), startX = player(id).x, targetX = player(3 - id).x;
+        tap(controls[id].attack); step(3);
+        const startupHp = player(3 - id).hp;
+        step();
+        const activeHp = player(3 - id).hp, stepIn = Math.abs(player(id).x - startX);
+        const targetStayed = player(3 - id).x === targetX;
+        step(12);
+        return { start, startupHp, activeHp, finalHp: player(3 - id).hp, targetStayed, stepIn };
+      });
+    }), attacker);
+    for (const [pictured, farther] of screenshotSpacing) {
+      assert.ok(Math.abs(pictured.start - 195) < 2 && Math.abs(pictured.stepIn - 52) < .01 && pictured.targetStayed, JSON.stringify(pictured));
+      assert.deepEqual([pictured.startupHp, pictured.activeHp, pictured.finalHp], [100, 96, 96], 'either fighter lands exactly one jab from the pictured stance');
+      assert.ok(Math.abs(farther.start - 220) < 2 && farther.finalHp === 100, 'a wider gap still makes the jab miss');
+    }
+
+    const atSameDistance = await evaluate(async id => mapTrials(['hibiscus', 'rhizophora'], async fighter => {
+      await begin(id === 1 ? fighter : 'hibiscus', id === 2 ? fighter : 'hibiscus');
+      go(); approach(246, 3 - id); // Same defender, outside the step-in jab but within the long root's reach.
+      tap(controls[id].attack); step(30);
+      return player(3 - id).hp;
+    }), attacker);
+    assert.deepEqual(atSameDistance, [100, 96], `P${attacker}: the long root reaches past the short leaf jab`);
+
+    const crossover = await evaluate(async id => {
+      await begin(); go(); approach(80, id);
+      const jumper = 3 - id;
+      const run = toward(jumper), originalFace = player(id).face;
+      key(run); tap(controls[jumper].jump);
+      advanceUntil(() => gap() < 26);
+      tap(controls[id].attack);
+      advanceUntil(() => player(id).phase === 'active');
+      key(run, false);
+      const crossed = (player(jumper).x < player(id).x) === (originalFace === 'right');
+      const heldFacing = player(id).face === originalFace;
+      advanceUntil(() => player(id).phase === 'none');
+      return [crossed, heldFacing, player(id).face !== originalFace, player(jumper).hp];
+    }, attacker);
+    assert.deepEqual(crossover, [true, true, true, 100], 'a committed swing keeps its facing through a crossover');
+
+    const roots = await evaluate(async id => mapTrials(['hit', 'far', 'jump'], async mode => {
+      await begin(id === 1 ? 'lumnitzera' : 'hibiscus', id === 2 ? 'lumnitzera' : 'hibiscus');
+      go(); approach(mode === 'far' ? 215 : 170, id);
+      tap(controls[id].secondary);
+      if (mode === 'jump') { step(10); tap(controls[3 - id].jump); }
+      advanceUntil(() => !!q('.root-sweep-effect'));
+      const trace = q('.root-sweep-effect');
+      const direction = id === 1 ? 1 : -1;
+      const tip = parseFloat(trace.style.left) + direction * parseFloat(trace.style.width) / 2;
+      const height = parseFloat(trace.style.bottom) - q('[data-stage]').clientHeight * .01;
+      const spark = q('.hit-burst');
+      return [Math.round((tip - player(id).x) * direction), Math.round(height), player(3 - id).hp,
+        spark ? onHurtSurface(spark, 3 - id, direction) : false];
+    }), attacker);
+    assert.deepEqual(roots, [[148, 22, 92, true], [148, 22, 100, false], [148, 22, 100, false]],
+      'the root draws its full low sweep at the same distance on hits and misses');
+
+    const leaf = await evaluate(async id => {
+      await begin('hibiscus', 'hibiscus'); go();
+      const direction = id === 1 ? 1 : -1, origin = player(id).x + direction * 54;
+      tap(controls[id].secondary);
+      const flight = q('.heart-leaf-projectile'), world = q('[data-stage]');
+      const rect = flight.getBoundingClientRect(), arena = world.getBoundingClientRect(), scale = arena.width / world.clientWidth;
+      const centered = Math.abs((rect.left + rect.width / 2 - arena.left) / scale - parseFloat(flight.style.left)) < .1
+        && Math.abs((arena.bottom - rect.top - rect.height / 2) / scale - parseFloat(flight.style.bottom)) < .1;
+      let farthest = 0;
+      for (let i = 0; flight.isConnected && i < 100; i++) {
+        farthest = Math.max(farthest, (parseFloat(flight.style.left) - origin) * direction);
+        step();
+      }
+      await begin('hibiscus', 'hibiscus'); go(); approach(302, id);
+      tap(controls[id].secondary); advanceUntil(() => !!q('.hit-burst'));
+      return [centered, Math.round(farthest * 100) / 100, !flight.isConnected, player(3 - id).hp,
+        onHurtSurface(q('.hit-burst'), 3 - id, direction)];
+    }, attacker);
+    assert.deepEqual(leaf, [true, 260, true, 96, true], 'a centered leaf turns at its exact range and sparks at the defender');
+  }
+
   for (const attacker of [1, 2]) {
     const timings = await evaluate(async id => {
       const target = 3 - id;
       const trial = async mode => {
         await begin();
         go();
-        approach(mode === 'near' || mode === 'guard' || mode === 'trade' ? 80 : 126, id);
+        // Stop one defender step outside the reach of the leaf jab or the raised fist.
+        const outsideJab = id === 1 ? 214 : 204;
+        approach(mode === 'near' || mode === 'guard' || mode === 'trade' ? 80 : outsideJab, target);
         if (mode === 'guard') key(controls[id].guard);
         if (mode === 'trade') { tap(controls[target].attack); step(1); }
         tap(controls[id].attack);
@@ -343,14 +472,14 @@ try {
       advanceUntil(() => player(2).hp === hp);
       const burst = q('.hit-burst');
       const size = burst.offsetWidth;
-      const nearTarget = Math.abs(parseFloat(burst.style.left) - player(2).x) <= 36;
+      const onSurface = onHurtSurface(burst, 2, 1);
       let frozen = 0;
       while (q('[data-hit-stop]') && frozen < 10) {
         if (player(1).phase !== 'active') throw Error('Attack pose changed during hit stop');
         step();
         if (q('[data-hit-stop]')) frozen++;
       }
-      combo.push({ size, nearTarget, frozen });
+      combo.push({ size, onSurface, frozen });
       advanceUntil(() => player(1).phase === 'none');
     }
     await begin(); go(); approach(80); key('ArrowDown'); tap('KeyF');
@@ -367,7 +496,7 @@ try {
   });
   assert.deepEqual(impact.combo.map(hit => hit.frozen), [2, 3, 5]);
   assert.ok(impact.combo[0].size < impact.combo[1].size && impact.combo[1].size < impact.combo[2].size);
-  assert.ok(impact.whiff && impact.guard && impact.heldPose && impact.recoil && impact.combo.every(hit => hit.nearTarget), JSON.stringify(impact));
+  assert.ok(impact.whiff && impact.guard && impact.heldPose && impact.recoil && impact.combo.every(hit => hit.onSurface), JSON.stringify(impact));
   console.log('Contact feedback:', impact);
 
   const contactAlignment = await evaluate(async () => {
@@ -395,12 +524,14 @@ try {
         for (let move = 1; move <= 3; move++) {
           advanceUntil(() => player(id).phase === 'active' && Number(fighterView.dataset.comboStep) === move);
           const style = getComputedStyle(sprite);
+          const transform = new DOMMatrix(style.transform);
+          if (Math.abs(Math.abs(transform.a) - transform.d) > .001) errors.push([fighter.id, id, move, 'stretched attack pose']);
           const facingRight = player(id).face === 'right';
           const edge = parseFloat(box.style.left) + (facingRight ? parseFloat(box.style.width) : 0);
           const centerY = parseFloat(box.style.bottom) + parseFloat(box.style.height) / 2;
           const floor = q('[data-stage]').clientHeight * .01;
           const tip = new DOMPoint(edge - player(id).x, floor - centerY)
-            .matrixTransform(new DOMMatrix(style.transform).inverse());
+            .matrixTransform(transform.inverse());
           const column = Math.round(parseFloat(style.backgroundPositionX) * .03);
           const row = Math.round(parseFloat(style.backgroundPositionY) * .03);
           const atlasX = Math.round((column + .5 + tip.x / sprite.clientWidth) * image.width / 4);
@@ -506,10 +637,11 @@ try {
       key(controls[id].guard);
       for (let i = 0; i < 4; i++) {
         const back = opponent === 2 ? 'ArrowRight' : 'KeyA';
-        key(back); step(13); key(back, false); step();
+        key(back); advanceUntil(() => gap() >= 232); key(back, false); step();
         tap(controls[opponent].attack);
         advanceUntil(() => player(opponent).phase === 'none');
-        approach(80, opponent);
+        // Return within the 300 ms link window for four blocked second hits against five blocked jabs.
+        approach(115, opponent);
         tap(controls[opponent].attack); step(100);
       }
       key(controls[id].guard, false);

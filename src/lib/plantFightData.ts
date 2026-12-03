@@ -50,7 +50,9 @@ export interface BasicAttackDefinition {
   activeMs: number;
   recoveryMs: number;
   hitStunMs: number;
-  reach: number;
+  stepIn: number;
+  advance: number;
+  halfHeight: number;
   damage: number;
   knockback: number;
 }
@@ -63,6 +65,7 @@ export interface SecondaryAttackDefinition {
   reach: number;
   damageCap?: number;
   verticalReach?: number;
+  melee?: { centerHeight: number; effect: string };
   strikeAtMs?: number;
   recoveryMs?: number;
   knockback?: number;
@@ -132,31 +135,57 @@ export interface PlantFighter {
 
 // At 60 Hz the first active frames are 5, 7 and 10 respectively.
 export const basicAttackDefinitions: Record<1 | 2 | 3, BasicAttackDefinition> = {
-  1: { startupMs: 80, activeMs: 50, recoveryMs: 130, hitStunMs: 200, reach: 48, damage: 4, knockback: 95 },
-  2: { startupMs: 110, activeMs: 65, recoveryMs: 165, hitStunMs: 260, reach: 66, damage: 5, knockback: 125 },
-  3: { startupMs: 160, activeMs: 80, recoveryMs: 265, hitStunMs: 240, reach: 90, damage: 7, knockback: 260 },
+  1: { startupMs: 80, activeMs: 50, recoveryMs: 130, hitStunMs: 200, stepIn: 52, advance: 0, halfHeight: 10, damage: 4, knockback: 95 },
+  2: { startupMs: 110, activeMs: 65, recoveryMs: 165, hitStunMs: 260, stepIn: 26, advance: 4, halfHeight: 14, damage: 5, knockback: 125 },
+  3: { startupMs: 160, activeMs: 80, recoveryMs: 265, hitStunMs: 240, stepIn: 30, advance: 12, halfHeight: 16, damage: 7, knockback: 260 },
 };
 
 // Contact points for the three attack cells in atlas row 3, as percentages
 // of a cell, measured forward from its center and upward from its baseline.
 type StrikePoint = readonly [forward: number, height: number];
 export const basicStrikePoints = {
-  hibiscus: [[25, 46], [33, 46], [44, 62]],
-  casuarina: [[25, 41], [46, 56], [30, 42]],
-  lumnitzera: [[28, 33], [43, 61], [48, 32]],
-  pittosporum: [[39, 58], [42, 52], [47, 59]],
-  pongamia: [[43, 57], [43, 62], [43, 18]],
-  dactyloctenium: [[28, 35], [38, 31], [48, 52]],
-  crinum: [[22, 71], [49, 64], [45, 38]],
-  'casuarina-long-branch': [[40, 40], [48, 68], [45, 51]],
-  leucaena: [[41, 51], [45, 71], [44, 67]],
+  hibiscus: [[28, 47], [38, 58], [46, 61]],
+  casuarina: [[34, 76], [46, 60], [29, 44]],
+  lumnitzera: [[32, 58], [44, 68], [48, 39]],
+  pittosporum: [[40, 62], [42, 52], [47, 60]],
+  pongamia: [[46, 69], [46, 71], [44, 20]],
+  dactyloctenium: [[36, 20], [38, 31], [48, 52]],
+  crinum: [[22, 72], [47, 64], [47, 39]],
+  'casuarina-long-branch': [[40, 40], [46, 69], [45, 51]],
+  leucaena: [[41, 55], [45, 71], [46, 67]],
   rhizophora: [[46, 54], [47, 53], [47, 25]],
-  heliotropium: [[38, 60], [45, 69], [42, 55]],
+  heliotropium: [[39, 63], [45, 69], [42, 55]],
   avicennia: [[40, 55], [31, 54], [35, 27]],
-  terminalia: [[45, 64], [43, 26], [45, 59]],
-  thespesia: [[42, 62], [47, 61], [47, 44]],
-  melaleuca: [[44, 71], [44, 64], [46, 63]],
+  terminalia: [[45, 65], [43, 26], [45, 59]],
+  thespesia: [[45, 64], [47, 61], [47, 44]],
+  melaleuca: [[45, 72], [44, 64], [46, 63]],
 } satisfies Record<string, readonly [StrikePoint, StrikePoint, StrikePoint]>;
+
+// Neutral body silhouettes in cell percentages, relative to the foot anchor.
+// Back and front are distances along the facing axis. Decorative leaves are outside the core.
+export type HurtRegion = readonly [back: number, front: number, bottom: number, top: number];
+interface FighterHurtProfile {
+  body: HurtRegion;
+  head: HurtRegion;
+  leadHand?: readonly [front: number, bottom: number, top: number];
+}
+export const fighterHurtProfiles: Record<keyof typeof basicStrikePoints, FighterHurtProfile> = {
+  hibiscus:                { body: [17, 17, 3, 62], head: [7, 19, 62, 85], leadHand: [34, 44, 58] },
+  casuarina:               { body: [16, 16, 3, 62], head: [8, 18, 62, 85], leadHand: [28, 44, 52] },
+  lumnitzera:              { body: [25, 25, 6, 58], head: [9, 23, 58, 83] },
+  pittosporum:             { body: [17, 17, 3, 62], head: [8, 20, 62, 85] },
+  pongamia:                { body: [15, 16, 4, 65], head: [8, 15, 65, 86] },
+  dactyloctenium:          { body: [18, 18, 6, 48], head: [8, 20, 48, 77] },
+  crinum:                  { body: [13, 16, 4, 61], head: [5, 16, 61, 81] },
+  'casuarina-long-branch': { body: [12, 13, 5, 64], head: [4, 16, 64, 89] },
+  leucaena:                { body: [14, 15, 5, 60], head: [7, 15, 60, 82] },
+  rhizophora:              { body: [24, 24, 6, 54], head: [9, 17, 54, 78] },
+  heliotropium:            { body: [14, 17, 4, 63], head: [6, 17, 63, 85] },
+  avicennia:               { body: [17, 18, 4, 57], head: [7, 17, 57, 77] },
+  terminalia:              { body: [16, 16, 6, 59], head: [8, 15, 59, 80] },
+  thespesia:               { body: [16, 17, 4, 62], head: [6, 16, 62, 82] },
+  melaleuca:               { body: [15, 18, 4, 62], head: [6, 16, 62, 83] },
+};
 
 export const plantFightRoster: PlantFighter[] = [
   {
@@ -197,7 +226,7 @@ export const plantFightRoster: PlantFighter[] = [
     basicAttacks: basicAttackDefinitions,
     basicMoveNames: ['潮泥根擊', '屈膝橫掃', '濕地根壓'],
     special: { name: '穩泥纏根', type: 'snare', energyCost: 40, cooldownMs: 1800 },
-    secondary: { id: 'root-sweep', name: '屈膝根掃', cooldownMs: 1900, damage: 8, reach: 112, verticalReach: 28, strikeAtMs: 265 },
+    secondary: { id: 'root-sweep', name: '屈膝根掃', cooldownMs: 1900, damage: 8, knockback: 150, reach: 112, verticalReach: 28, melee: { centerHeight: 22, effect: 'root-sweep-effect' }, strikeAtMs: 265 },
     fact: '欖李生長於潮間帶，屈膝根能協助呼吸並穩固底泥。',
     speed: 285,
   },
@@ -214,7 +243,7 @@ export const plantFightRoster: PlantFighter[] = [
       name: '紅籽連射', type: 'seed', energyCost: 40, cooldownMs: 2200,
       volley: { shots: 3, intervalMs: 190, damagePerShot: 4, damageCap: 9, reach: 760, speed: 585 },
     },
-    secondary: { id: 'branch-thrust', name: '木枝突刺', cooldownMs: 2100, damage: 8, reach: 185, verticalReach: 62, strikeAtMs: 235 },
+    secondary: { id: 'branch-thrust', name: '木枝突刺', cooldownMs: 2100, damage: 8, reach: 185, verticalReach: 62, melee: { centerHeight: 136, effect: 'twig-thrust-effect' }, strikeAtMs: 235 },
     fact: '海桐花成熟果實裂開會露出紅色種子，鳥類取食可協助散布。',
     speed: 305,
   },
@@ -253,6 +282,7 @@ export const plantFightRoster: PlantFighter[] = [
     },
     secondary: {
       id: 'grass-claw', name: '龍爪穗落斬', cooldownMs: 1850, damage: 8, reach: 122, verticalReach: 30, strikeAtMs: 290, recoveryMs: 670, knockback: 155,
+      melee: { centerHeight: 22, effect: 'grass-claw-effect' },
     },
     fact: '龍爪茅的數枚指狀穗從莖頂放射伸出，外形像張開的爪。',
     speed: 365,
@@ -272,6 +302,7 @@ export const plantFightRoster: PlantFighter[] = [
     },
     secondary: {
       id: 'leaf-whip', name: '帶葉鞭擊', cooldownMs: 2350, damage: 9, reach: 242, verticalReach: 104, strikeAtMs: 310, recoveryMs: 900, knockback: 120,
+      melee: { centerHeight: 150, effect: 'leaf-whip-effect' },
     },
     fact: '文殊蘭寬長的帶狀葉叢生，花莖頂端開出細長白色芳香花瓣。',
     speed: 290,
@@ -291,6 +322,7 @@ export const plantFightRoster: PlantFighter[] = [
     },
     secondary: {
       id: 'drooping-whip', name: '垂枝長鞭', cooldownMs: 2500, damage: 10, reach: 286, verticalReach: 110, strikeAtMs: 420, recoveryMs: 960, knockback: 180,
+      melee: { centerHeight: 153, effect: 'branch-whip-effect' },
     },
     fact: '這個導覽點位僅確認到木麻黃屬；「長枝」描述地圖上的細長下垂小枝外觀。',
     speed: 300,
@@ -307,6 +339,7 @@ export const plantFightRoster: PlantFighter[] = [
     special: { name: '速生蔓延', type: 'growth-snare', energyCost: 40, cooldownMs: 2400, durationMs: 560, strikeAtMs: 210, damage: 10, reach: 184, verticalReach: 84, knockback: 72, bindDurationMs: 1080 },
     secondary: {
       id: 'leucaena-flurry', name: '羽葉連刺', cooldownMs: 2050, damage: 3, reach: 126, verticalReach: 84, strikeAtMs: 145, recoveryMs: 620,
+      melee: { centerHeight: 118, effect: 'leucaena-flurry-effect' },
       multiHit: { hits: 3, intervalMs: 135, damagePerHit: 3, damageCap: 8, finalKnockback: 158 },
     },
     fact: '銀合歡的二回羽狀複葉由細小葉片組成，白色小花聚成球形；在臺灣屬需管理的外來入侵植物。',
@@ -323,7 +356,7 @@ export const plantFightRoster: PlantFighter[] = [
     basicAttacks: basicAttackDefinitions,
     basicMoveNames: ['支柱根推', '胎生苗刺', '拱根重擊'],
     special: { name: '拱根壁', type: 'root-wall', energyCost: 40, cooldownMs: 2500, durationMs: 760, strikeAtMs: 270, damage: 9, reach: 150, verticalReach: 160, knockback: 195, barrierDurationMs: 2600 },
-    secondary: { id: 'prop-root-sweep', name: '支柱根橫掃', cooldownMs: 2200, damage: 10, reach: 158, verticalReach: 92, strikeAtMs: 410, recoveryMs: 930, knockback: 235 },
+    secondary: { id: 'prop-root-sweep', name: '支柱根橫掃', cooldownMs: 2200, damage: 10, reach: 158, verticalReach: 92, melee: { centerHeight: 54, effect: 'prop-root-sweep-effect' }, strikeAtMs: 410, recoveryMs: 930, knockback: 235 },
     fact: '紅海欖的枝幹長出拱形支柱根；胎生苗可在母株上萌發，支柱根也能固定泥灘並形成生物棲地。',
     speed: 275,
   },
@@ -390,6 +423,7 @@ export const plantFightRoster: PlantFighter[] = [
     special: { name: '黃紅花爆', type: 'flower-bloom', energyCost: 40, cooldownMs: 2500, durationMs: 900, strikeAtMs: 520, damage: 13, reach: 235, verticalReach: 145, knockback: 245 },
     secondary: {
       id: 'petal-fan', name: '紅黃花瓣斬', cooldownMs: 2100, damage: 3, reach: 205, verticalReach: 120, strikeAtMs: 170, recoveryMs: 720, knockback: 26,
+      melee: { centerHeight: 124, effect: 'petal-fan-effect' },
       multiHit: { hits: 3, intervalMs: 115, damagePerHit: 3, damageCap: 8, finalKnockback: 148 },
     },
     fact: '截萼黃槿的心形葉片尖端延長成尖尾；黃色花朵會逐漸轉紅，平截的杯狀花萼是辨識線索。',

@@ -1,5 +1,5 @@
-import { basicStrikePoints, plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
-import { getRoundOutcome, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding } from './plantFightMath';
+import { plantFightControlMap, type PlantFightInputAction, type PlantFightPlayer, type PlantFighter, type ProjectileAttackDefinition, type SecondaryAttackDefinition } from './plantFightData';
+import { getBasicStrikeBox, getFighterHurtboxes, getForwardStrikeBox, getGroundJabStepIn, getRoundOutcome, getStrikeContact, isGroundedFighter, overlapsForwardHitbox, reserveDamageWithinCap, resolveBodyCollision, separateLanding, type FightBox } from './plantFightMath';
 import { createFightAudio, fightPreferenceKey, readFightPreferences, type FightPreferences } from './plantFightAudio';
 
 type PlayerId = PlantFightPlayer;
@@ -19,6 +19,7 @@ interface FighterState {
   rounds: number;
   facing: -1 | 1;
   action: string;
+  jabStepIn: number;
   attackTime: number;
   attackElapsed: number;
   attackPhase: AttackPhase;
@@ -170,13 +171,15 @@ export function initPlantFight() {
   const queuedHits: QueuedHit[] = [];
   let frameTaps = new Set<string>();
   const projectiles: Projectile[] = [];
+  const projectileSizes = new Map<string, { width: number; height: number }>();
   const pollenZones: PollenZone[] = [];
   const effectLifetimes = new Map<HTMLElement, number>();
   const debugHitboxes = new URLSearchParams(window.location.search).get('debugHitboxes') === '1';
+  const secondaryDebugBoxes = new Map<PlayerId, FightBox>();
   const debugLayer = document.createElement('div');
   debugLayer.className = 'fight-debug';
   debugLayer.setAttribute('aria-hidden', 'true');
-  const debugNodes = {} as Record<PlayerId, { body: HTMLElement; hurt: HTMLElement; attack: HTMLElement; label: HTMLElement }>;
+  const debugNodes = {} as Record<PlayerId, { body: HTMLElement; hurt: HTMLElement; head: HTMLElement; hand: HTMLElement; attack: HTMLElement; label: HTMLElement }>;
   if (debugHitboxes) {
     stage.dataset.debugHitboxes = 'on';
     for (const id of ['p1', 'p2'] as const) {
@@ -195,6 +198,8 @@ export function initPlantFight() {
       debugNodes[id] = {
         body: makeBox('body', `${id.toUpperCase()} BODY`),
         hurt: makeBox('hurt', `${id.toUpperCase()} HURT`),
+        head: makeBox('hurt', `${id.toUpperCase()} HEAD`),
+        hand: makeBox('hurt', `${id.toUpperCase()} HAND`),
         attack: makeBox('attack', `${id.toUpperCase()} ATK`),
         label,
       };
@@ -424,6 +429,7 @@ export function initPlantFight() {
   function createState(id: PlayerId, fighter: PlantFighter, x: number, rounds = 0): FighterState {
     return {
       id, fighter, x, y: 0, vy: 0, jumpDurationMs: 1000, health: 100, energyAboveThreshold: false, rounds, facing: id === 'p1' ? 1 : -1,
+      jabStepIn: fighter.basicAttacks[1].stepIn,
       action: 'idle', attackTime: 0, attackElapsed: 0, attackPhase: 'none', attackResolved: false, attackHit: false, comboStep: 0, comboWindow: 0,
       queuedLinks: 0, pendingAttackPresses: 0, comboHits: 0, comboTimer: 0, stunTime: 0, recoilTime: 0,
       knockback: 0, energy: 20, specialTime: 0, specialCooldown: 0, specialElapsed: 0, specialShotsFired: 0,
@@ -477,6 +483,7 @@ export function initPlantFight() {
     delete match.dataset.paused;
     delete stage.dataset.hitStop;
     hitStopFrames = 0;
+    secondaryDebugBoxes.clear();
     knockoutTime = 0;
     markerTime = 0;
     pendingPresses.clear();
@@ -498,6 +505,10 @@ export function initPlantFight() {
       view.dataset.footAnchor = players[id].fighter.spriteSheet.footAnchor;
       view.style.setProperty('--sprite-anchor', view.dataset.footAnchor === 'bottom-center' ? 'center bottom' : 'center center');
       view.style.setProperty('--lift', '0px');
+    }
+    for (const id of ['p1', 'p2'] as const) {
+      const target = other(id);
+      players[id].jabStepIn = getGroundJabStepIn(players[id].fighter, fighterSpriteHeights[id], players[target].fighter, fighterSpriteHeights[target]);
     }
     roundNumber = players.p1.rounds + players.p2.rounds + 1;
     secondsLeft = 60;
@@ -570,7 +581,6 @@ export function initPlantFight() {
     for (const id of ['p1', 'p2'] as const) {
       const p = players[id];
       if (!p) continue;
-      p.facing = players[other(id)].x >= p.x ? 1 : -1;
       const view = element(`[data-fighter-view="${id}"]`);
       const facing = p.facing === 1 ? 'right' : 'left';
       if (view.dataset.facing !== facing) view.dataset.facing = facing;
@@ -588,13 +598,12 @@ export function initPlantFight() {
         const pose = p.attackPhase === 'startup' ? p.attackElapsed / move.startupMs
           : p.attackPhase === 'recovery' ? (p.attackTime / move.recoveryMs) ** 2 : 1;
         view.style.setProperty('--strike-pose', String(pose));
-        if (p.attackPhase === 'active') {
-          const strike = basicStrike(p);
-          view.style.setProperty('--strike-shift', `${strike.shift}px`);
-          view.style.setProperty('--strike-scale-x', String(strike.scaleX));
-        }
+        view.style.setProperty('--strike-shift', `${move.advance}px`);
       }
-      if (p.action === 'hit') view.style.setProperty('--recoil-pose', String((p.recoilTime / 120) ** 2));
+      if (p.action === 'hit') {
+        const remaining = p.recoilTime / 120;
+        view.style.setProperty('--recoil-pose', String(4 * remaining * (1 - remaining)));
+      }
       const armor = p.barkArmorLayers > 0 ? 'active' : 'inactive';
       if (view.dataset.barkArmor !== armor) view.dataset.barkArmor = armor;
       view.style.translate = `${p.x}px`;
@@ -624,33 +633,6 @@ export function initPlantFight() {
     drawDebugHitboxes(arenaHeight);
   }
 
-  function basicStrike(p: FighterState) {
-    const [forward, height] = basicStrikePoints[p.fighter.id][p.comboStep - 1];
-    const size = fighterSpriteHeights[p.id] * p.fighter.spriteSheet.scale;
-    const artReach = size * forward / 100;
-    const reach = p.fighter.basicAttacks[p.comboStep as 1 | 2 | 3].reach;
-    const tip = fighterCollisionHalfWidth + reach;
-    // Align the drawn limb with the box's leading edge without moving the fighter.
-    const scaleX = Math.max(.74, Math.min(1.22, tip / artReach));
-    const shift = tip - artReach * scaleX;
-    const centerY = p.y + size * height / 100;
-    return {
-      left: p.facing === 1 ? p.x + fighterCollisionHalfWidth : p.x - tip,
-      width: reach,
-      bottom: centerY - 24,
-      height: 48,
-      centerY,
-      scaleX,
-      shift,
-    };
-  }
-
-  function basicHurtbox(p: FighterState) {
-    // The vulnerable body is inside the sprite. Canopies and trailing leaves
-    // can extend outside it, while jump and body collision keep their own boxes.
-    return { left: p.x - fighterCollisionHalfWidth, bottom: p.y + 39, width: fighterCollisionHalfWidth * 2, height: 144 };
-  }
-
   function drawDebugHitboxes(stageHeight: number) {
     if (!debugHitboxes) return;
     const floor = stageHeight * .01;
@@ -658,24 +640,25 @@ export function initPlantFight() {
       const p = players[id];
       const nodes = debugNodes[id];
       if (!p || !nodes) continue;
-      const setRect = (node: HTMLElement, left: number, bottom: number, width: number, height: number) => {
+      const setRect = (node: HTMLElement, { left, bottom, width, height }: FightBox) => {
         node.style.left = `${left}px`;
-        node.style.bottom = `${bottom}px`;
-        node.style.width = `${Math.max(0, width)}px`;
-        node.style.height = `${Math.max(0, height)}px`;
+        node.style.bottom = `${floor + bottom}px`;
+        node.style.width = `${width}px`;
+        node.style.height = `${height}px`;
       };
-      setRect(nodes.body, p.x - fighterCollisionGap / 2, floor + p.y, fighterCollisionGap, 12);
-      const hurt = basicHurtbox(p);
-      setRect(nodes.hurt, hurt.left, floor + hurt.bottom, hurt.width, hurt.height);
-      const isActive = p.attackPhase === 'active';
-      nodes.attack.hidden = !isActive;
-      if (isActive) {
-        const strike = basicStrike(p);
-        setRect(nodes.attack, strike.left, floor + strike.bottom, strike.width, strike.height);
-      }
-      nodes.label.textContent = `${id.toUpperCase()} · ${p.action.toUpperCase()}${p.comboStep ? ` ${p.comboStep}` : ''} · ${p.attackPhase.toUpperCase()}`;
+      setRect(nodes.body, { left: p.x - fighterCollisionGap / 2, bottom: p.y, width: fighterCollisionGap, height: 12 });
+      const [body, head, hand] = getFighterHurtboxes(p, fighterSpriteHeights[id]);
+      setRect(nodes.hurt, body);
+      setRect(nodes.head, head);
+      nodes.hand.hidden = !hand;
+      if (hand) setRect(nodes.hand, hand);
+      const strike = p.attackPhase === 'active'
+        ? getBasicStrikeBox(p, p.comboStep as 1 | 2 | 3, fighterSpriteHeights[id]) : secondaryDebugBoxes.get(id);
+      nodes.attack.hidden = !strike;
+      if (strike) setRect(nodes.attack, strike);
+      nodes.label.textContent = `${id.toUpperCase()} · ${p.action.toUpperCase()}${p.comboStep ? ` ${p.comboStep}` : ''} · ${strike ? 'ACTIVE' : p.attackPhase.toUpperCase()}`;
       nodes.label.style.left = `${p.x - 52}px`;
-      nodes.label.style.bottom = `${floor + p.y + 218}px`;
+      nodes.label.style.bottom = `${floor + head.bottom + head.height + 8}px`;
     }
   }
 
@@ -822,15 +805,11 @@ export function initPlantFight() {
   function tryBasicHit(attacker: FighterState) {
     const target = players[other(attacker.id)];
     if ((target.x - attacker.x) * attacker.facing <= 0) return false;
-    const attack = attacker.fighter.basicAttacks[attacker.comboStep as 1 | 2 | 3];
-    const strike = basicStrike(attacker);
-    const hurt = basicHurtbox(target);
-    const left = Math.max(strike.left, hurt.left);
-    const right = Math.min(strike.left + strike.width, hurt.left + hurt.width);
-    const bottom = Math.max(strike.bottom, hurt.bottom);
-    const top = Math.min(strike.bottom + strike.height, hurt.bottom + hurt.height);
-    if (left > right || bottom > top) return false;
-    const contact = { x: (left + right) / 2, y: Math.max(bottom, Math.min(top, strike.centerY)) };
+    const step = attacker.comboStep as 1 | 2 | 3;
+    const attack = attacker.fighter.basicAttacks[step];
+    const strike = getBasicStrikeBox(attacker, step, fighterSpriteHeights[attacker.id]);
+    const contact = getStrikeContact(strike, getFighterHurtboxes(target, fighterSpriteHeights[target.id]), attacker.facing);
+    if (!contact) return false;
     queuedHits.push({
       attacker: attacker.id, target: target.id, damage: attack.damage, knockback: attack.knockback,
       hitStunMs: attack.hitStunMs, source: 'basic', contact,
@@ -921,53 +900,47 @@ export function initPlantFight() {
   function resolveMeleeSecondary(attacker: FighterState, definition: SecondaryAttackDefinition, strikeIndex = 0) {
     const target = players[other(attacker.id)];
     const verticalReach = definition.verticalReach ?? 72;
+    const hurtboxes = getFighterHurtboxes(target, fighterSpriteHeights[target.id]);
     const rootPoint = definition.id === 'breathing-root' ? attacker.aimedStrike : undefined;
-    const connects = rootPoint
-      ? Math.abs(target.x - rootPoint.x) <= fighterCollisionHalfWidth && Math.abs(target.y - rootPoint.y) <= verticalReach
-      : overlapsForwardHitbox(attacker, target, definition.reach, verticalReach, fighterCollisionHalfWidth);
-    if (rootPoint) effect('breathing-root-effect', rootPoint.x, 22 + rootPoint.y, 320);
-    if (connects) {
-      const isRootSweep = definition.id === 'root-sweep';
-      const effectClass = definition.id === 'root-sweep' ? 'root-sweep-effect'
-        : definition.id === 'branch-thrust' ? 'twig-thrust-effect'
-          : definition.id === 'grass-claw' ? 'grass-claw-effect'
-            : definition.id === 'leaf-whip' ? 'leaf-whip-effect'
-              : definition.id === 'drooping-whip' ? 'branch-whip-effect'
-                : definition.id === 'leucaena-flurry' ? 'leucaena-flurry-effect'
-                  : definition.id === 'prop-root-sweep' ? 'prop-root-sweep-effect'
-                    : definition.id === 'petal-fan' ? 'petal-fan-effect' : 'breathing-root-effect';
-      const isPetalFan = definition.id === 'petal-fan';
-      const x = isRootSweep ? attacker.x + attacker.facing * (fighterCollisionHalfWidth + 48)
-        : isPetalFan ? attacker.x + attacker.facing * Math.min(definition.reach * .64, Math.abs(target.x - attacker.x)) : target.x;
-      if (!rootPoint) {
-        const strike = effect(effectClass, x, (isRootSweep ? 18 : isPetalFan ? 124 : 130) + target.y, definition.recoveryMs ?? 460);
-        strike.dataset.facing = attacker.facing === 1 ? 'right' : 'left';
+    let contact: QueuedHit['contact'];
+    if (rootPoint) {
+      effect('breathing-root-effect', rootPoint.x, 22 + rootPoint.y, 320);
+      const root = { left: rootPoint.x - 8, width: 16, bottom: rootPoint.y, height: 62 };
+      if (debugHitboxes) secondaryDebugBoxes.set(attacker.id, root);
+      if (Math.abs(target.y - rootPoint.y) <= verticalReach) {
+        contact = getStrikeContact(root, hurtboxes, attacker.facing);
       }
-      const multiHit = definition.multiHit;
-      const hitDamage = multiHit
-        ? reserveDamageWithinCap(multiHit.damagePerHit, attacker.secondaryDamageUsed, multiHit.damageCap)
-        : definition.damage;
-      if (multiHit) attacker.secondaryDamageUsed += hitDamage;
-      const finalStrike = !multiHit || strikeIndex >= multiHit.hits - 1;
-      attacker.secondaryHits += 1;
-      if (hitDamage > 0) queuedHits.push({
-        attacker: attacker.id, target: target.id, damage: hitDamage,
-        knockback: multiHit ? (finalStrike ? multiHit.finalKnockback : definition.knockback ?? 24) : definition.knockback ?? (isRootSweep ? 150 : 95),
-        source: 'secondary',
-        effect: definition.slowDurationMs ? 'slow' : undefined,
-        effectDurationMs: definition.slowDurationMs,
-      });
-    } else {
-      if (strikeIndex === 0) attacker.secondaryWhiffReported = true;
-      const copy = target.y > verticalReach
-        ? `${definition.name} 被跳躍躲過了！`
-        : `${definition.name} 揮空了！`;
+    } else if (definition.melee) {
+      const strike = getForwardStrikeBox(attacker, fighterCollisionHalfWidth, definition.reach, definition.melee.centerHeight, verticalReach);
+      if (debugHitboxes) secondaryDebugBoxes.set(attacker.id, strike);
+      const trail = effect(definition.melee.effect, strike.left + strike.width / 2,
+        arenaHeight * .01 + strike.bottom + strike.height / 2, Math.min(190, definition.multiHit?.intervalMs ?? 190));
+      trail.dataset.meleeSwing = '';
+      trail.dataset.facing = attacker.facing === 1 ? 'right' : 'left';
+      trail.style.width = `${strike.width}px`;
+      trail.style.height = `${strike.height}px`;
+      if ((target.x - attacker.x) * attacker.facing > 0) contact = getStrikeContact(strike, hurtboxes, attacker.facing);
+    }
+    if (!contact) {
       if (strikeIndex === 0) {
-        setStatus(copy);
-        effect('whiff-ring', attacker.x + attacker.facing * (fighterCollisionHalfWidth + definition.reach), 116 + attacker.y, 260);
+        attacker.secondaryWhiffReported = true;
+        setStatus(target.y > (rootPoint?.y ?? attacker.y) + verticalReach ? `${definition.name} 被跳躍躲過了！` : `${definition.name} 揮空了！`);
         playFeedback('whiff');
       }
+      return;
     }
+    const multiHit = definition.multiHit;
+    const hitDamage = multiHit
+      ? reserveDamageWithinCap(multiHit.damagePerHit, attacker.secondaryDamageUsed, multiHit.damageCap)
+      : definition.damage;
+    if (multiHit) attacker.secondaryDamageUsed += hitDamage;
+    const finalStrike = !multiHit || strikeIndex >= multiHit.hits - 1;
+    attacker.secondaryHits += 1;
+    if (hitDamage > 0) queuedHits.push({
+      attacker: attacker.id, target: target.id, damage: hitDamage, contact,
+      knockback: multiHit ? (finalStrike ? multiHit.finalKnockback : definition.knockback ?? 24) : definition.knockback ?? 95,
+      source: 'secondary', effect: definition.slowDurationMs ? 'slow' : undefined, effectDurationMs: definition.slowDurationMs,
+    });
   }
 
   function spawnPollenCloud(owner: FighterState, definition: SecondaryAttackDefinition) {
@@ -1400,20 +1373,21 @@ export function initPlantFight() {
       if (projectile.kind === 'heart-leaf' && projectile.returning) {
         projectile.direction = projectile.originX >= projectile.x ? 1 : -1;
       }
-      projectile.x += projectile.direction * projectile.speed * deltaSeconds;
-      projectile.travelled += Math.abs(projectile.x - previousX);
-      if (projectile.kind === 'heart-leaf' && !projectile.returning && projectile.travelled >= projectile.reach) {
-        projectile.returning = true;
-        projectile.direction = projectile.originX >= projectile.x ? 1 : -1;
-      }
+      const remaining = projectile.returning ? Math.abs(projectile.originX - previousX) : projectile.reach - projectile.travelled;
+      const travel = Math.min(projectile.speed * deltaSeconds, Math.max(0, remaining));
+      projectile.x += projectile.direction * travel;
+      projectile.travelled += travel;
       projectile.element.style.left = `${projectile.x}px`;
       projectile.element.style.bottom = `${projectile.y}px`;
       const target = players[other(projectile.owner)];
-      const projectileHalfWidth = projectile.kind === 'heart-leaf' ? 19
-        : projectile.kind === 'cone' ? 12
-          : projectile.kind === 'sand-whirl' ? 25
-            : projectile.kind === 'arc-pod' || projectile.kind === 'sliding-pod' ? 18
-              : projectile.kind === 'silver-gust' ? 22 : 16;
+      // Each projectile skin has fixed dimensions in arena units, including the reflected and landed forms.
+      const skin = projectile.element.className;
+      let size = projectileSizes.get(skin);
+      if (!size) {
+        size = { width: projectile.element.offsetWidth, height: projectile.element.offsetHeight };
+        projectileSizes.set(skin, size);
+      }
+      const projectileHalfWidth = size.width / 2;
       let intercepted = false;
       for (const defenderId of ['p1', 'p2'] as const) {
         const defender = players[defenderId];
@@ -1433,10 +1407,10 @@ export function initPlantFight() {
         }
       }
       if (intercepted) continue;
-      const overlapsTarget = projectile.x + projectileHalfWidth >= target.x - fighterCollisionHalfWidth
-        && projectile.x - projectileHalfWidth <= target.x + fighterCollisionHalfWidth;
-      const targetCenterHeight = target.y + 104;
-      if (overlapsTarget && Math.abs(targetCenterHeight - projectile.y) <= 74) {
+      const floor = arenaHeight * .01;
+      const box = { left: projectile.x - projectileHalfWidth, bottom: projectile.y - floor - size.height / 2, ...size };
+      const contact = getStrikeContact(box, getFighterHurtboxes(target, fighterSpriteHeights[target.id]), projectile.direction);
+      if (contact) {
         if (target.reflectReady && target.specialTime > 0 && !projectile.reflected) {
           const formerOwner = players[projectile.owner];
           target.reflectReady = false;
@@ -1456,14 +1430,14 @@ export function initPlantFight() {
           projectile.hitReturn = false;
           projectile.element.className = 'reflected-projectile';
           setStatus(`${target.fighter.name} 的銀葉反照偏轉來襲飛行物，攻擊歸屬已反轉！`);
-          effect('silver-reflect-hit', target.x, 132 + target.y, 380);
+          effect('silver-reflect-hit', contact.x, floor + contact.y, 380);
           playFeedback('guard');
           continue;
         }
         if (projectile.reflected) {
           const reflector = players[projectile.owner];
           reflector.specialHits += 1;
-          queuedHits.push({ attacker: reflector.id, target: target.id, damage: projectile.damage, knockback: projectile.knockback ?? 125, source: 'special' });
+          queuedHits.push({ attacker: reflector.id, target: target.id, damage: projectile.damage, knockback: projectile.knockback ?? 125, source: 'special', contact });
           projectile.element.remove();
           projectiles.splice(index, 1);
           continue;
@@ -1475,7 +1449,7 @@ export function initPlantFight() {
           if (damage > 0) {
             owner.specialDamageUsed += damage;
             owner.specialHits += 1;
-            queuedHits.push({ attacker: projectile.owner, target: target.id, damage, knockback: 110, source: 'special' });
+            queuedHits.push({ attacker: projectile.owner, target: target.id, damage, knockback: 110, source: 'special', contact });
           }
           projectile.element.remove();
           projectiles.splice(index, 1);
@@ -1488,7 +1462,7 @@ export function initPlantFight() {
           if (damage > 0) {
             owner.secondaryDamageUsed += damage;
             owner.secondaryHits += 1;
-            queuedHits.push({ attacker: projectile.owner, target: target.id, damage, knockback: 105, source: 'secondary' });
+            queuedHits.push({ attacker: projectile.owner, target: target.id, damage, knockback: 105, source: 'secondary', contact });
           }
           projectile.element.remove();
           projectiles.splice(index, 1);
@@ -1501,7 +1475,7 @@ export function initPlantFight() {
           else owner.secondaryHits += 1;
           queuedHits.push({
             attacker: projectile.owner, target: target.id, damage: projectile.damage,
-            knockback: projectile.knockback ?? 85, source: projectile.source,
+            knockback: projectile.knockback ?? 85, source: projectile.source, contact,
           });
           projectile.element.remove();
           projectiles.splice(index, 1);
@@ -1513,13 +1487,12 @@ export function initPlantFight() {
           if (projectile.returning) projectile.hitReturn = true;
           else projectile.hitOutbound = true;
           players[projectile.owner].secondaryHits += 1;
-          queuedHits.push({ attacker: projectile.owner, target: target.id, damage: projectile.damage, knockback: 72, source: 'secondary' });
+          queuedHits.push({ attacker: projectile.owner, target: target.id, damage: projectile.damage, knockback: 72, source: 'secondary', contact });
         }
       }
 
       const hasLeftArena = projectile.x < -40 || projectile.x > width + 40;
-      const boomerangReturned = projectile.kind === 'heart-leaf' && projectile.returning
-        && Math.abs(projectile.x - projectile.originX) <= projectile.speed * deltaSeconds;
+      const boomerangReturned = projectile.kind === 'heart-leaf' && projectile.returning && travel === remaining;
       const coneExpired = projectile.kind === 'cone' && projectile.travelled >= projectile.reach;
       const signatureProjectile = projectile.kind === 'arc-pod' || projectile.kind === 'sliding-pod'
         || projectile.kind === 'sand-whirl' || projectile.kind === 'silver-gust';
@@ -1546,10 +1519,8 @@ export function initPlantFight() {
           setStatus(`${owner.fighter.secondary.name} 揮空了！`);
           playFeedback('whiff');
         }
-      } else if (projectile.kind === 'heart-leaf' && projectile.returning
-        && Math.sign(projectile.originX - projectile.x) !== projectile.direction) {
-        projectile.element.remove();
-        projectiles.splice(index, 1);
+      } else if (projectile.kind === 'heart-leaf' && !projectile.returning && projectile.travelled >= projectile.reach) {
+        projectile.returning = true;
       } else if (projectile.kind === 'seed' && projectile.travelled >= projectile.reach) {
         const owner = players[projectile.owner];
         projectile.element.remove();
@@ -1696,6 +1667,13 @@ export function initPlantFight() {
       if (p.attackTime > 0) {
         const attack = p.fighter.basicAttacks[p.comboStep as 1 | 2 | 3];
         const total = attack.startupMs + attack.activeMs + attack.recoveryMs;
+        // Advance over the grounded startup frames. Arena and body collision resolve this step for both players below.
+        const steppingMs = Math.min(deltaMs, Math.max(0, attack.startupMs - p.attackElapsed));
+        if (steppingMs > 0 && isGroundedFighter(p.y, p.vy)) {
+          const stepIn = p.comboStep === 1 ? p.jabStepIn : attack.stepIn;
+          const stride = stepIn * (p.rootSlowTime > 0 ? .52 : 1);
+          p.x += p.facing * stride * steppingMs / attack.startupMs;
+        }
         p.attackElapsed = Math.min(total, p.attackElapsed + deltaMs);
         p.attackTime = Math.max(0, total - p.attackElapsed);
         if (p.attackElapsed < attack.startupMs) p.attackPhase = 'startup';
@@ -1795,7 +1773,8 @@ export function initPlantFight() {
 
     for (const id of ['p1', 'p2'] as const) {
       const p = players[id];
-      p.facing = players[other(id)].x >= p.x ? 1 : -1;
+      const dx = players[other(id)].x - p.x;
+      if (p.attackTime <= 0 && p.secondaryTime <= 0 && dx !== 0) p.facing = dx > 0 ? 1 : -1;
     }
     // Both fighters finish moving before either one's timed strikes are tested.
     const windCasters: FighterState[] = [];
@@ -1862,9 +1841,7 @@ export function initPlantFight() {
             resolveMeleeSecondary(p, definition, p.secondaryShotsFired);
             p.secondaryShotsFired += 1;
           }
-        } else if ((definition?.id === 'root-sweep' || definition?.id === 'branch-thrust'
-          || definition?.id === 'grass-claw' || definition?.id === 'leaf-whip' || definition?.id === 'drooping-whip'
-          || definition?.id === 'prop-root-sweep' || definition?.id === 'breathing-root')
+        } else if ((definition?.melee || definition?.id === 'breathing-root')
           && p.secondaryShotsFired === 0 && p.secondaryElapsed >= (definition.strikeAtMs ?? 240)) {
           resolveMeleeSecondary(p, definition);
           p.secondaryShotsFired = 1;
@@ -1899,6 +1876,7 @@ export function initPlantFight() {
       return;
     }
     if (stage.hasAttribute('data-hit-stop')) delete stage.dataset.hitStop;
+    if (debugHitboxes) secondaryDebugBoxes.clear();
     for (const [node, remaining] of effectLifetimes) {
       if (remaining - deltaMs <= .001 || !node.isConnected) {
         node.remove();

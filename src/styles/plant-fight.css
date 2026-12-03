@@ -895,6 +895,7 @@
   filter: drop-shadow(2px 2px 0 #132b24) drop-shadow(0 0 8px rgba(225, 244, 128, .8));
   animation: heart-leaf-spin .4s steps(2, end) infinite alternate;
 }
+.stage-fx :is(.seed-projectile, .heart-leaf-projectile, .cone-projectile) { translate: -50% 50%; }
 .heart-leaf-projectile::after {
   position: absolute;
   top: 48%;
@@ -1534,6 +1535,18 @@
 .fight-character[data-action="attack"][data-combo-step][data-attack-phase] .character-sprite {
   animation: none;
 }
+.stage-fx [data-melee-swing] {
+  box-sizing: border-box;
+  transform: translate(-50%, 50%) scaleX(var(--swing-direction, 1));
+  animation: melee-trail .19s ease-out both;
+}
+.stage-fx [data-melee-swing][data-facing="left"] { --swing-direction: -1; }
+.plant-fight[data-reduced-motion="true"] [data-melee-swing] { animation: none !important; }
+@keyframes melee-trail { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+.twig-thrust-effect[data-melee-swing] {
+  background: linear-gradient(to bottom, #eccc86, #91673a 52%, #634629);
+  clip-path: polygon(0 44%, 80% 39%, 100% 50%, 80% 60%, 0 56%);
+}
 .fight-character[data-combo-step="2"] { --windup: -10px; }
 .fight-character[data-combo-step="3"] { --windup: -14px; }
 .fight-character[data-action="attack"][data-combo-step][data-attack-phase="startup"] .character-sprite {
@@ -1544,7 +1557,7 @@
   scale: none;
   translate: none;
   transform-origin: center bottom;
-  transform: translateY(calc(-1 * var(--lift))) translateX(calc(var(--strike-shift) * var(--sprite-direction))) scale(calc(var(--fighter-scale) * var(--strike-scale-x) * var(--sprite-flip)), var(--fighter-scale));
+  transform: translateY(calc(-1 * var(--lift))) translateX(calc(var(--strike-shift) * var(--sprite-direction))) scale(calc(var(--fighter-scale) * var(--sprite-flip)), var(--fighter-scale));
 }
 .fight-character[data-action="attack"][data-combo-step][data-attack-phase="recovery"] .character-sprite {
   background-position: 100% 66.667%;

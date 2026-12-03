@@ -1,3 +1,5 @@
+import { basicStrikePoints, fighterHurtProfiles, type HurtRegion, type PlantFighter } from './plantFightData';
+
 export type FightPlayerId = 'p1' | 'p2';
 
 export interface FightPositionPair {
@@ -9,6 +11,87 @@ export interface HitboxActor {
   x: number;
   y: number;
   facing: -1 | 1;
+}
+
+export interface FightBox {
+  left: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+type SpriteFighter = HitboxActor & { fighter: PlantFighter; action?: string };
+
+export function getForwardStrikeBox(actor: HitboxActor, start: number, width: number, centerHeight: number, height: number): FightBox {
+  return {
+    left: actor.x + (actor.facing === 1 ? start : -start - width),
+    bottom: actor.y + centerHeight - height / 2,
+    width, height,
+  };
+}
+
+export function getBasicStrikeBox(actor: SpriteFighter, step: 1 | 2 | 3, spriteHeight: number): FightBox {
+  const unit = spriteHeight * actor.fighter.spriteSheet.scale / 100;
+  const [forward, height] = basicStrikePoints[actor.fighter.id][step - 1];
+  const move = actor.fighter.basicAttacks[step];
+  const reach = forward * unit + move.advance;
+  return getForwardStrikeBox(actor, 0, reach, height * unit, move.halfHeight * 2);
+}
+
+export function getFighterHurtboxes(actor: SpriteFighter, spriteHeight: number): [FightBox, FightBox, ...FightBox[]] {
+  const unit = spriteHeight * actor.fighter.spriteSheet.scale / 100;
+  const { body, head, leadHand } = fighterHurtProfiles[actor.fighter.id];
+  function worldBox([back, front, bottom, top]: HurtRegion): FightBox {
+    return {
+      left: actor.x - (actor.facing === 1 ? back : front) * unit,
+      width: (back + front) * unit,
+      bottom: actor.y + bottom * unit,
+      height: (top - bottom) * unit,
+    };
+  }
+  const boxes: [FightBox, FightBox, ...FightBox[]] = [worldBox(body), worldBox(head)];
+  const action = actor.action ?? 'idle';
+  if (leadHand && actor.y === 0 && (action === 'idle' || action === 'guard' || action === 'charge' || action === 'hit')) {
+    const [front, bottom, top] = leadHand;
+    boxes.push(getForwardStrikeBox(actor, body[1] * unit, (front - body[1]) * unit, (bottom + top) * unit / 2, (top - bottom) * unit));
+  }
+  return boxes;
+}
+
+/** A standing jab should reach across this close stance, measured between the fighters' foot anchors. */
+const closeStanceDistance = 198;
+
+export function getGroundJabStepIn(attacker: PlantFighter, attackerHeight: number, defender: PlantFighter, defenderHeight: number): number {
+  const jab = getBasicStrikeBox({ fighter: attacker, x: 0, y: 0, facing: 1 }, 1, attackerHeight);
+  const hurtboxes = getFighterHurtboxes({ fighter: defender, x: closeStanceDistance, y: 0, facing: -1 }, defenderHeight);
+  let nearestGap = Infinity;
+  for (const box of hurtboxes) {
+    if (box.bottom <= jab.bottom + jab.height && jab.bottom <= box.bottom + box.height) {
+      nearestGap = Math.min(nearestGap, box.left - (jab.left + jab.width));
+    }
+  }
+  const baseStep = attacker.basicAttacks[1].stepIn;
+  return Number.isFinite(nearestGap) ? Math.max(baseStep, nearestGap) : baseStep;
+}
+
+/** First surface touched along the strike, at the height closest to its centerline. */
+export function getStrikeContact(strike: FightBox, hurtboxes: FightBox[], direction: -1 | 1) {
+  const centerY = strike.bottom + strike.height / 2;
+  // Mirroring fractional atlas coordinates can round two coincident edges apart.
+  const epsilon = 1e-7;
+  let nearest: { x: number; y: number } | undefined;
+  for (const hurt of hurtboxes) {
+    const left = Math.max(strike.left, hurt.left);
+    const right = Math.min(strike.left + strike.width, hurt.left + hurt.width);
+    const bottom = Math.max(strike.bottom, hurt.bottom);
+    const top = Math.min(strike.bottom + strike.height, hurt.bottom + hurt.height);
+    if (left > right + epsilon || bottom > top + epsilon) continue;
+    const x = direction === 1 ? left : right;
+    const y = Math.max(bottom, Math.min(top, centerY));
+    if (!nearest || Math.abs(y - centerY) < Math.abs(nearest.y - centerY)
+      || (y === nearest.y && direction * (x - nearest.x) < 0)) nearest = { x, y };
+  }
+  return nearest;
 }
 
 export function isGroundedFighter(y: number, verticalSpeed: number): boolean {
