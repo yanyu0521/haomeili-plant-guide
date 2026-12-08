@@ -285,6 +285,61 @@ try {
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: false });
   console.log('Gamepad inputs passed: dual and mixed play, combos, menu controls, disconnect, reconnect and focus.');
 
+  await openFight(390, 844, true);
+  const soloTrial = await evaluate(async () => {
+    const assertPage = (condition, message) => { if (!condition) throw new Error(message); };
+    const pick = id => q(`[data-picker-art=p${id}]`).dataset.fighterId;
+    const start = q('[data-start-fight]');
+    const random = Math.random;
+    Math.random = () => .5;
+    try {
+      const initial = [pick(1), pick(2)];
+      click('[data-confirm-pick=p1]');
+      click('[data-random-pick=p1]');
+      assertPage(pick(1) !== initial[0] && pick(2) === initial[1], 'Random P1 leaves P2 unchanged');
+      assertPage(q('[data-confirm-pick=p1]').getAttribute('aria-pressed') === 'false', 'Random P1 clears confirmation');
+      click('[data-opponent-mode=cpu]');
+      assertPage(q('[data-confirm-pick=p2]').hidden && start.disabled, 'CPU only needs P1 confirmation');
+      const p1Pick = pick(1);
+      click('[data-random-pick=p2]');
+      assertPage(pick(2) !== initial[1] && pick(1) === p1Pick, 'CPU can draw its own fighter');
+      const cpuPick = pick(2);
+      click('[data-confirm-pick=p1]');
+      click('[data-start-fight]');
+      for (let i = 0; q('[data-match]').hidden && i < 450; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      assertPage(!q('[data-match]').hidden && q('[data-fighter-view=p2]').dataset.fighterId === cpuPick, 'CPU uses the selected fighter');
+      assertPage(getComputedStyle(q('.touch-player--p2')).display === 'none', 'Solo mode only displays P1 touch controls');
+      go();
+      const startX = player(2).x;
+      key('ArrowLeft'); window.step(8); key('ArrowLeft', false);
+      assertPage(player(2).x === startX, 'P2 keyboard cannot control the CPU');
+      advanceUntil(() => player(1).hp < 100, 480);
+      const attacked = player(1).hp < 100 && player(2).x < startX;
+      pause();
+      const pausedX = player(2).x;
+      step(100);
+      const paused = player(2).x === pausedX;
+      resume();
+      click('[data-restart]');
+      go();
+      advanceUntil(() => player(1).hp < 100, 480);
+      const restarted = player(1).hp < 100;
+      click('[data-back-setup]');
+      click('[data-opponent-mode=local]');
+      await begin();
+      go();
+      const localX = player(2).x;
+      step(100);
+      const localIdle = player(2).x === localX;
+      key('ArrowLeft'); step(12); key('ArrowLeft', false);
+      return { attacked, paused, restarted, localIdle, localInput: player(2).x < localX };
+    } finally {
+      Math.random = random;
+    }
+  });
+  assert.deepEqual(soloTrial, { attacked: true, paused: true, restarted: true, localIdle: true, localInput: true });
+  console.log('Random picks and CPU passed: independent selection, active opponent, pause, restart and return to local controls.');
+
   for (const [width, height] of [[1440, 900], [1366, 768], [390, 844]]) {
     await openFight(width, height);
     const entryVisible = await evaluate(() => ['[data-quick-fight]', '[data-selection-status]'].every(selector =>

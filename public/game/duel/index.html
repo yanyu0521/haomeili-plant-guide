@@ -6,6 +6,7 @@
   <title>保安林閃身戰｜海岸植物雙人同屏對決</title>
   <style>
     :root {
+      font-size: 112.5%;
       --bg-dark: #071b17;
       --panel-bg: rgba(11, 32, 27, 0.96);
       --accent-green: #38d9a9;
@@ -75,7 +76,7 @@
     }
 
     .fighter-tag {
-      font-size: 11.5px;
+      font-size: .71875rem;
       font-weight: 800;
       white-space: nowrap;
       padding: 2px 7px;
@@ -118,7 +119,7 @@
     }
 
     .hp-num {
-      font-size: 12px;
+      font-size: .75rem;
       font-weight: 800;
       min-width: 28px;
       text-align: right;
@@ -151,13 +152,13 @@
     }
 
     .skill-btn .sname {
-      font-size: 12px;
+      font-size: .75rem;
       font-weight: 800;
       line-height: 1.15;
     }
 
     .skill-btn .skind {
-      font-size: 9.5px;
+      font-size: .59375rem;
       color: #96f2d7;
       margin-top: 1px;
     }
@@ -172,7 +173,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 12px;
+      font-size: .75rem;
       font-weight: 800;
       color: #fff;
       pointer-events: none;
@@ -189,7 +190,7 @@
       background: rgba(6, 19, 16, 0.95);
       border-top: 1px solid rgba(255, 255, 255, 0.08);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      font-size: 11.5px;
+      font-size: .71875rem;
     }
 
     .clock-pill {
@@ -212,7 +213,7 @@
       color: var(--text-main);
       border-radius: 7px;
       padding: 3px 7px;
-      font-size: 11px;
+      font-size: .6875rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -230,7 +231,7 @@
 
     @media (max-width: 360px) {
       .mini-btns { gap: 3px; }
-      .mini-btn { padding-inline: 5px; font-size: 9px; }
+      .mini-btn { padding-inline: 5px; font-size: .5625rem; }
       .home-link-label { display: none; }
     }
 
@@ -270,7 +271,7 @@
       bottom: 6px;
       left: 50%;
       transform: translateX(-50%);
-      font-size: 10.5px;
+      font-size: .65625rem;
       color: rgba(255, 255, 255, 0.82);
       background: rgba(6, 22, 18, 0.55);
       padding: 2px 10px;
@@ -312,13 +313,13 @@
 
     .modal-card h1, .modal-card h2 {
       margin: 0 0 6px;
-      font-size: 18px;
+      font-size: 1.125rem;
       color: var(--accent-green);
     }
 
     .modal-card p {
       margin: 0 0 10px;
-      font-size: 12px;
+      font-size: .75rem;
       color: var(--text-muted);
       line-height: 1.45;
     }
@@ -336,7 +337,7 @@
       border: 1.5px solid rgba(255, 255, 255, 0.15);
       background: rgba(255, 255, 255, 0.05);
       color: var(--text-main);
-      font-size: 12.5px;
+      font-size: .78125rem;
       font-weight: 800;
       cursor: pointer;
     }
@@ -360,7 +361,7 @@
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(0, 0, 0, 0.25);
       color: var(--text-muted);
-      font-size: 11.5px;
+      font-size: .71875rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -379,8 +380,11 @@
 
     .picker-status {
       display: flex;
+      flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
-      font-size: 11.5px;
+      gap: 4px 8px;
+      font-size: .71875rem;
       font-weight: 700;
       margin-bottom: 8px;
       padding: 5px 8px;
@@ -388,6 +392,8 @@
       background: rgba(0, 0, 0, 0.28);
       color: var(--accent-gold);
     }
+
+    .picker-status .mini-btn { min-height: 34px; font-size: .6875rem; }
 
     .plant-grid {
       display: grid;
@@ -414,12 +420,12 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 12.5px;
+      font-size: .78125rem;
       font-weight: 800;
     }
 
     .p-card-tag {
-      font-size: 9px;
+      font-size: .5625rem;
       padding: 1px 5px;
       border-radius: 4px;
       background: rgba(255, 212, 59, 0.16);
@@ -427,14 +433,14 @@
     }
 
     .p-card-skill {
-      font-size: 10.5px;
+      font-size: .65625rem;
       color: #96f2d7;
       font-weight: 700;
       margin-top: 2px;
     }
 
     .p-card-desc {
-      font-size: 10px;
+      font-size: .625rem;
       color: var(--text-muted);
       margin-top: 1px;
       line-height: 1.28;
@@ -447,7 +453,7 @@
       border-radius: 12px;
       background: linear-gradient(135deg, #20c997, #12b886);
       color: #051713;
-      font-size: 14.5px;
+      font-size: .90625rem;
       font-weight: 800;
       cursor: pointer;
     }
@@ -460,7 +466,7 @@
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: rgba(255, 255, 255, 0.06);
       color: var(--text-main);
-      font-size: 12.5px;
+      font-size: .78125rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -472,12 +478,12 @@
       border-radius: 10px;
       padding: 8px 10px;
       margin-bottom: 7px;
-      font-size: 11.5px;
+      font-size: .71875rem;
     }
 
     .guide-item strong {
       color: var(--accent-gold);
-      font-size: 13px;
+      font-size: .8125rem;
     }
 
     .guide-item .sub {
@@ -489,7 +495,7 @@
     .guide-item p {
       margin: 3px 0 0;
       color: var(--text-main);
-      font-size: 11.5px;
+      font-size: .71875rem;
     }
   </style>
 </head>
@@ -544,7 +550,7 @@
         <p>認識海岸保安林植物！每局 <strong>2 分鐘</strong> 比血量，全攻擊／控場／限制技能對決。</p>
 
         <div class="mode-switch">
-          <button id="mode-ai-btn" class="mode-btn active">🤖 AI 練習模式</button>
+          <button id="mode-ai-btn" class="mode-btn active">🤖 對戰電腦</button>
           <button id="mode-2p-btn" class="mode-btn">👥 雙人同屏對決</button>
         </div>
 
@@ -556,6 +562,7 @@
         <div class="picker-status">
           <span id="editing-side-text">目前挑選：P1 植物</span>
           <span id="picked-count-text">已選 4 / 4 種</span>
+          <button type="button" id="random-plants-btn" class="mini-btn">隨機選植物</button>
         </div>
 
         <div id="plant-grid" class="plant-grid"></div>
@@ -1542,7 +1549,7 @@
         ctx.fill();
 
         ctx.fillStyle = "#061814";
-        ctx.font = "bold 12px sans-serif";
+        ctx.font = "bold 14px sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(isP1 ? "P1" : (gameMode === "ai" ? "AI" : "P2"), f.x, f.y);
@@ -1614,7 +1621,7 @@
           ctx.strokeRect(cx - boxSize / 2, ty - boxSize / 2, boxSize, boxSize);
 
           ctx.fillStyle = "#ffffff";
-          ctx.font = "bold 11px sans-serif";
+          ctx.font = "bold 13px sans-serif";
           ctx.textAlign = "center";
           ctx.fillText(ds.kind === "rhizophora" ? "胎生苗!" : "氣根!", cx, ty - 30);
           ctx.restore();
@@ -1650,7 +1657,7 @@
           ctx.globalAlpha = Math.min(1, pop.timer * 1.4);
           ctx.translate(pop.x, pop.y);
           if (pop.flip) ctx.rotate(Math.PI);
-          ctx.font = "bold 13px sans-serif";
+          ctx.font = "bold 15px sans-serif";
           ctx.textAlign = "center";
           ctx.fillStyle = "#051713";
           ctx.fillText(pop.text, 1, 1);
@@ -1784,6 +1791,13 @@
 
       document.getElementById("tab-p2").addEventListener("click", () => {
         editingSide = "p2";
+        renderPicker();
+      });
+
+      document.getElementById("random-plants-btn").addEventListener("click", () => {
+        const pool = [...ALL_KEYS];
+        const choices = Array.from({ length: 4 }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+        getCurrentEditingList().splice(0, 4, ...choices);
         renderPicker();
       });
 

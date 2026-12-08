@@ -87,13 +87,13 @@ const searchIndex = (plant: (typeof publishedPlants)[number]) =>
     border: 1px solid #31545a;
     border-radius: 12px;
   }
-  .map-page .map-filter-help { font-size: 12px; }
+  .map-page .map-filter-help { font-size: .75rem; }
   .map-page .map-filter-clear { min-height: 36px; }
 
   @media (max-width: 900px) {
     .map-page .map-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'filters' 'map' 'points'; grid-template-rows: auto; }
     .map-page .map-filter-fields { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
-    .map-page .map-filter-field input, .map-page .map-filter-field select { min-height: 44px; font-size: 16px; }
+    .map-page .map-filter-field input, .map-page .map-filter-field select { min-height: 44px; font-size: 1rem; }
     .map-page .map-filter-clear { min-height: 44px; }
     .map-page .map-index-filters { gap: 2px; padding-bottom: 4px; }
   }

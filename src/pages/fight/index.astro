@@ -12,16 +12,16 @@ const musicUrl = sitePath('fight-audio/tide-at-dusk.wav');
 const rosterJson = JSON.stringify(plantFightRoster).replace(/</g, '\\u003c');
 const keyLabels = (player: PlantFightPlayer, action: PlantFightInputAction) =>
   plantFightControlMap.find((entry) => entry.action === action)?.[player].map((key) => key.label).join(' / ') ?? '';
-const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyLabels('p1', 'right')}、${keyLabels('p1', 'jump')}、${keyLabels('p1', 'guard')} 移動游標，${keyLabels('p1', 'attack')} 確認；P2 用方向鍵移動，${keyLabels('p2', 'attack')} 確認。也可點格選角。`;
+const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyLabels('p1', 'right')}、${keyLabels('p1', 'jump')}、${keyLabels('p1', 'guard')} 移動游標，${keyLabels('p1', 'attack')} 確認。`;
 ---
-<FightLayout title="植鬥・好美里海岸擂台" description="選擇好美里海岸植物鬥士，在像素擂台進行雙人格鬥。">
+<FightLayout title="植鬥・好美里海岸擂台" description="選擇好美里海岸植物鬥士，在像素擂台與朋友或電腦對戰。">
   <div class="plant-fight" data-plant-fight data-art-base={artBase} data-music-url={musicUrl} style={`--arena-image: url("${arenaArt}")`}>
     <header class="fight-topline">
       <a class="fight-wordmark" href={sitePath('')} aria-label="回到好美里植物導覽首頁">
         <span class="wordmark-seal" aria-hidden="true">植</span>
         <span><strong>植鬥</strong><small>HAOMEILI COASTAL ARENA</small></span>
       </a>
-      <div class="fight-topline-meta"><span class="live-mark"></span> ARCADE VERSUS・本機雙人</div>
+      <div class="fight-topline-meta"><span class="live-mark"></span> ARCADE VERSUS</div>
       <div class="fight-settings" aria-label="對戰偏好">
         <details class="fight-mixer-menu">
           <summary class="fight-setting">聲音</summary>
@@ -39,7 +39,15 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
       </div>
 
       <div class="setup-entry">
+        <div class="opponent-modes" role="group" aria-label="對戰模式">
+          <button type="button" class="fight-setting" data-opponent-mode="local" aria-pressed="true">本機雙人</button>
+          <button type="button" class="fight-setting" data-opponent-mode="cpu" aria-pressed="false">對戰電腦</button>
+        </div>
         <p class="selection-status" data-selection-status role="status">P1 黃槿・待確認　對　P2 木麻黃・待確認</p>
+        <div class="random-picks" role="group" aria-label="隨機選角">
+          <button type="button" class="fight-setting" data-random-pick="p1">P1 隨機選角</button>
+          <button type="button" class="fight-setting" data-random-pick="p2">P2 隨機選角</button>
+        </div>
         <div class="setup-entry-actions">
           <button type="button" class="start-fight" data-quick-fight>快速對戰</button>
           <button type="button" class="fight-setting" data-practice-start>單人練習</button>
@@ -58,11 +66,11 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
           const fighter = plantFightRoster[index];
           return (
             <article class={`fighter-pick fighter-pick--${player}`} data-picker={player} data-index={index}>
-              <div class="pick-topline"><span class="player-number">0{index + 1}</span><span class="player-label">PLAYER {index + 1}</span><span class="pick-side">{player === 'p1' ? '左側' : '右側'}</span></div>
+              <div class="pick-topline"><span class="player-number">0{index + 1}</span><span class="player-label" data-picker-label={player}>PLAYER {index + 1}</span><span class="pick-side">{player === 'p1' ? '左側' : '右側'}</span></div>
               <div class="pick-body">
-                <button type="button" class="pick-arrow" data-pick-prev={player} aria-label={`玩家 ${index + 1} 上一位植物`}>‹</button>
+                <button type="button" class="pick-arrow" data-pick-prev={player} aria-label={`玩家 ${index + 1} 上一位植物`}></button>
                 <div class="pick-art" data-picker-art={player} data-fighter-id={fighter.id} style={`--pick-preview: url("${sitePath(`fight-art/previews/${fighter.id}.webp`)}"); --preview-flip: ${(index === 0) === (fighter.spriteSheet.sourceFacing === 'right') ? 1 : -1}`} aria-hidden="true"></div>
-                <button type="button" class="pick-arrow" data-pick-next={player} aria-label={`玩家 ${index + 1} 下一位植物`}>›</button>
+                <button type="button" class="pick-arrow" data-pick-next={player} aria-label={`玩家 ${index + 1} 下一位植物`}></button>
               </div>
               <div class="pick-info">
                 <div><p class="fighter-role" data-picker-role={player}>{fighter.role}</p><h2 data-picker-name={player}>{fighter.name}</h2><p class="fighter-scientific" data-picker-scientific={player}>{fighter.scientificName}</p></div>
@@ -74,7 +82,6 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
               <p class="pick-style" data-picker-style={player}>{fighter.playstyle}</p>
               <div class="pick-confirm-row">
                 <button type="button" class="pick-confirm" data-confirm-pick={player} aria-pressed="false">確認 {fighter.name}</button>
-                <span data-confirm-state={player}>待確認</span>
               </div>
             </article>
           );
@@ -84,11 +91,11 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
 
       <section class="roster-select" aria-label="十五位植物鬥士選角">
         <div class="roster-select-heading">
-          <div><h2>選擇鬥士</h2><p>可選同一位植物。P1、P2 游標可分開移動。</p></div>
+          <div><h2>選擇鬥士</h2><p data-roster-description>可選同一位植物。P1、P2 游標可分開移動。</p></div>
           <div class="picker-target" role="group" aria-label="點選角色格要移動哪位玩家的游標">
             <span>點選目標</span>
             <button type="button" data-picker-target="p1" aria-pressed="true">P1</button>
-            <button type="button" data-picker-target="p2" aria-pressed="false">P2</button>
+            <button type="button" data-picker-target="p2" aria-pressed="false" data-opponent-label>P2</button>
           </div>
         </div>
         <div class="roster-grid" role="group" aria-label="15 位植物角色">
@@ -97,19 +104,19 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
               <span class="tile-index">{String(index + 1).padStart(2, '0')}</span>
               <span class="tile-name">{fighter.name}</span>
               <span class="roster-cursor roster-cursor--p1" data-roster-cursor="p1" hidden>P1</span>
-              <span class="roster-cursor roster-cursor--p2" data-roster-cursor="p2" hidden>P2</span>
+              <span class="roster-cursor roster-cursor--p2" data-roster-cursor="p2" data-opponent-label hidden>P2</span>
             </button>
           ))}
         </div>
       </section>
 
       <div class="setup-bottom">
-        <p class="setup-hint">{selectionHint}</p>
+        <p class="setup-hint">{selectionHint}<span data-local-controls> P2 用方向鍵移動，{keyLabels('p2', 'attack')} 確認。</span> 也可點格選角。</p>
         <div class="setup-round-note"><span>BEST OF 3</span><i></i><span>60 SEC / ROUND</span></div>
       </div>
       <div class="setup-controls" aria-label="玩家操作說明">
         {(['p1', 'p2'] as const).map((player, index) => (
-          <div class={`control-line control-line--${player}`}>
+          <div class={`control-line control-line--${player}`} data-local-controls={player === 'p2' ? '' : undefined}>
             <span class={`control-player control-player--${player === 'p1' ? 'one' : 'two'}`}>P{index + 1}</span>
             {plantFightControlMap.map((entry) => (
               <span class="control-chip"><kbd data-control-key={`${player}-${entry.action}`}>{entry[player].map((key) => key.label).join(' / ')}</kbd><small>{entry.label}</small></span>
@@ -140,7 +147,7 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
         </div>
         <div class="round-clock"><span data-round-label>第一回合</span><strong data-timer>60</strong><small>秒</small></div>
         <div class="combatant combatant--p2" data-hud="p2">
-          <div class="combatant-title"><span class="round-marks" data-round-marks="p2" aria-label="玩家 2 回合勝場"></span><div><h2 data-hud-name="p2">木麻黃</h2><p data-hud-skill="p2">飛砂突進</p></div><span class="combatant-tag">P2</span></div>
+          <div class="combatant-title"><span class="round-marks" data-round-marks="p2" aria-label="玩家 2 回合勝場"></span><div><h2 data-hud-name="p2">木麻黃</h2><p data-hud-skill="p2">飛砂突進</p></div><span class="combatant-tag" data-match-opponent-label>P2</span></div>
           <div class="health-track"><div class="health-fill" data-health-fill="p2"></div><span data-health-number="p2">100</span></div>
           <div class="special-track"><small data-energy-value="p2">20%</small><div><i data-energy-fill="p2"></i></div><span>氣勢</span></div>
           <div class="secondary-track"><strong data-secondary-status="p2">就緒</strong><span data-hud-secondary="p2">毬果速射</span></div>
@@ -157,7 +164,7 @@ const selectionHint = `鍵盤選角：P1 用 ${keyLabels('p1', 'left')}、${keyL
             <div class="character-shadow"></div><div class="character-sprite" aria-hidden="true"></div><div class="guard-aura" aria-hidden="true"></div><span class="armor-layer-count" data-armor-label hidden></span><span class="fighter-marker" aria-hidden="true">P1</span>
           </div>
           <div class="fight-character fight-character--p2" data-fighter-view="p2" data-fighter-id="casuarina" data-action="idle" data-facing="left" data-bark-armor="inactive">
-            <div class="character-shadow"></div><div class="character-sprite" aria-hidden="true"></div><div class="guard-aura" aria-hidden="true"></div><span class="armor-layer-count" data-armor-label hidden></span><span class="fighter-marker" aria-hidden="true">P2</span>
+            <div class="character-shadow"></div><div class="character-sprite" aria-hidden="true"></div><div class="guard-aura" aria-hidden="true"></div><span class="armor-layer-count" data-armor-label hidden></span><span class="fighter-marker" aria-hidden="true" data-match-opponent-label>P2</span>
           </div>
         </div>
         <div class="stage-callout" data-callout aria-live="assertive">READY</div>

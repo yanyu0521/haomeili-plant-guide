@@ -7,6 +7,7 @@ type PlayerId = PlantFightPlayer;
 type InputAction = PlantFightInputAction;
 type Phase = 'setup' | 'countdown' | 'running' | 'paused' | 'round-over' | 'match-over';
 type AttackPhase = 'none' | 'startup' | 'active' | 'recovery';
+type OpponentMode = 'local' | 'cpu';
 
 interface FighterState {
   id: PlayerId;
@@ -167,6 +168,7 @@ export function initPlantFight() {
   const fighterSpriteHeights: Record<PlayerId, number> = { p1: 180, p2: 180 };
   const selected: Record<PlayerId, number> = { p1: 0, p2: 1 };
   const confirmed: Record<PlayerId, boolean> = { p1: false, p2: false };
+  let opponentMode: OpponentMode = 'local';
   let activePicker: PlayerId = 'p1';
   const held = new Map<string, Set<string>>();
   const gamepads = new FightGamepads();
@@ -230,6 +232,8 @@ export function initPlantFight() {
 
   let practice = false;
   let practiceGuard = false;
+  let cpuDecisionMs = 0;
+  let cpuHeldAction: InputAction | undefined;
   let matchLoading = false;
   let loadAttempt = 0;
   let markerTime = 0;
@@ -268,6 +272,9 @@ export function initPlantFight() {
   const artUrl = (file: string) => new URL(file, new URL(root.dataset.artBase!, window.location.origin)).href;
   const other = (player: PlayerId): PlayerId => player === 'p1' ? 'p2' : 'p1';
   const isHeld = (player: PlayerId, action: InputAction) => held.has(`${player}-${action}`);
+  const isHumanPlayer = (player: PlayerId) => player === 'p1' || (!practice && opponentMode === 'local');
+  const playerLabel = (player: PlayerId) => player === 'p2' && opponentMode === 'cpu' && !practice ? '電腦' : player.toUpperCase();
+  const picksReady = () => confirmed.p1 && (opponentMode === 'cpu' || confirmed.p2);
   const staticElements = new Map<string, HTMLElement>();
   function element(selector: string) {
     let node = staticElements.get(selector);
@@ -321,19 +328,37 @@ export function initPlantFight() {
   }
 
   function updateConfirmationUI() {
+    const cpu = opponentMode === 'cpu';
     for (const player of ['p1', 'p2'] as const) {
       const fighter = fighterOf(player);
       const button = one<HTMLButtonElement>(`[data-confirm-pick="${player}"]`);
-      button.textContent = confirmed[player] ? `P${player === 'p1' ? 1 : 2} 已確認・${fighter.name}` : `確認 ${fighter.name}`;
+      button.textContent = confirmed[player] ? `已確認 ${fighter.name}` : `確認 ${fighter.name}`;
       button.setAttribute('aria-pressed', String(confirmed[player]));
-      one(`[data-confirm-state="${player}"]`).textContent = confirmed[player] ? '已確認' : '待確認';
+      button.hidden = cpu && player === 'p2';
     }
-    const startButton = one<HTMLButtonElement>('[data-start-fight]');
-    const bothConfirmed = confirmed.p1 && confirmed.p2;
-    startButton.disabled = matchLoading || !bothConfirmed;
+    one<HTMLButtonElement>('[data-start-fight]').disabled = matchLoading || !picksReady();
     one<HTMLButtonElement>('[data-quick-fight]').disabled = matchLoading;
     one<HTMLButtonElement>('[data-practice-start]').disabled = matchLoading;
-    one('[data-selection-status]').textContent = `P1 ${fighterOf('p1').name}・${confirmed.p1 ? '已確認' : '待確認'}　對　P2 ${fighterOf('p2').name}・${confirmed.p2 ? '已確認' : '待確認'}`;
+    const opponent = cpu ? '電腦' : 'P2';
+    const opponentStatus = cpu ? '' : confirmed.p2 ? '・已確認' : '・待確認';
+    one('[data-selection-status]').textContent = `P1 ${fighterOf('p1').name}・${confirmed.p1 ? '已確認' : '待確認'}　對　${opponent} ${fighterOf('p2').name}${opponentStatus}`;
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-opponent-mode], [data-random-pick]')) button.disabled = matchLoading;
+  }
+
+  function setOpponentMode(mode: OpponentMode) {
+    if (phase !== 'setup' || matchLoading || opponentMode === mode) return;
+    opponentMode = mode;
+    confirmed.p2 = false;
+    const cpu = mode === 'cpu';
+    one('[data-picker-label="p2"]').textContent = cpu ? '電腦對手' : 'PLAYER 2';
+    one('[data-roster-description]').textContent = cpu ? '可指定或隨機抽選電腦角色。' : '可選同一位植物。P1、P2 游標可分開移動。';
+    for (const label of root.querySelectorAll('[data-opponent-label]')) label.textContent = cpu ? 'CPU' : 'P2';
+    for (const control of root.querySelectorAll<HTMLElement>('[data-local-controls]')) control.hidden = cpu;
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-opponent-mode]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.opponentMode === mode));
+    }
+    one('[data-random-pick="p2"]').textContent = cpu ? '電腦隨機選角' : 'P2 隨機選角';
+    updateConfirmationUI();
   }
 
   function prepareAtlas(fighter: PlantFighter) {
@@ -354,10 +379,11 @@ export function initPlantFight() {
   }
 
   function enterMatch(asPractice = false, quick = false) {
-    if (phase !== 'setup' || matchLoading || !asPractice && !quick && (!confirmed.p1 || !confirmed.p2)) return;
+    if (phase !== 'setup' || matchLoading || !asPractice && !quick && !picksReady()) return;
     audio.unlock();
     practice = asPractice;
     practiceGuard = false;
+    if (!isHumanPlayer('p2') && gamepads.count === 1 && gamepads.forPlayer('p2')) swapGamepadPlayers();
     const panel = element('[data-fight-loading]');
     const assets = [prepareAtlas(fighterOf('p1')), prepareAtlas(fighterOf('p2'))];
     panel.hidden = true;
@@ -454,8 +480,11 @@ export function initPlantFight() {
     setup.hidden = true;
     match.hidden = false;
     match.dataset.practice = String(practice);
+    match.dataset.solo = String(!isHumanPlayer('p2'));
     element('[data-practice-tools]').hidden = !practice;
-    element('[data-match-heading]').textContent = practice ? '單人練習' : '好美里海岸擂台';
+    element('[data-match-heading]').textContent = practice ? '單人練習' : opponentMode === 'cpu' ? '對戰電腦' : '好美里海岸擂台';
+    for (const label of match.querySelectorAll('[data-match-opponent-label]')) label.textContent = playerLabel('p2');
+    element('[data-round-marks="p2"]').setAttribute('aria-label', `${playerLabel('p2')} 回合勝場`);
     const dummyButton = element('[data-practice-dummy]');
     dummyButton.textContent = practiceGuard ? '假人：防守' : '假人：靜止';
     dummyButton.setAttribute('aria-pressed', String(practiceGuard));
@@ -492,6 +521,7 @@ export function initPlantFight() {
     secondaryDebugBoxes.clear();
     knockoutTime = 0;
     markerTime = 0;
+    resetCpuInput(360);
     pendingPresses.clear();
     pendingTaps.clear();
     queuedHits.length = 0;
@@ -1551,9 +1581,9 @@ export function initPlantFight() {
     if (isMatchOver) {
       phase = 'match-over';
       audio.pauseMusic();
-      setOverlay('MATCH WINNER', `${winner.id.toUpperCase()} ${winner.fighter.name} 勝出！`, `${winner.fighter.fact} 這場由 ${winner.id.toUpperCase()} 拿下擂台。`, '再戰一次', beginMatch, '更換角色', returnToSetup);
+      setOverlay('MATCH WINNER', `${playerLabel(winner.id)} ${winner.fighter.name} 勝出！`, `${winner.fighter.fact} 這場由 ${playerLabel(winner.id)} 拿下擂台。`, '再戰一次', beginMatch, '更換角色', returnToSetup);
     } else {
-      setOverlay('ROUND WINNER', `${winner.id.toUpperCase()} ${winner.fighter.name} 拿下本回合`, `${reason === '時間到' ? '時間結束，以剩餘生命值判定。' : '再贏一回合就能取得這場勝利。'}`, '下一回合', () => startRound(), '更換角色', returnToSetup);
+      setOverlay('ROUND WINNER', `${playerLabel(winner.id)} ${winner.fighter.name} 拿下本回合`, `${reason === '時間到' ? '時間結束，以剩餘生命值判定。' : '再贏一回合就能取得這場勝利。'}`, '下一回合', () => startRound(), '更換角色', returnToSetup);
     }
   }
 
@@ -1877,6 +1907,50 @@ export function initPlantFight() {
     }
   }
 
+  function resetCpuInput(delayMs: number) {
+    if (cpuHeldAction) release('p2', cpuHeldAction, 'cpu');
+    cpuHeldAction = undefined;
+    cpuDecisionMs = delayMs;
+  }
+
+  function updateCpuInput(deltaMs: number) {
+    cpuDecisionMs -= deltaMs;
+    if (cpuDecisionMs > 0) return;
+    const roll = Math.random();
+    resetCpuInput(240 + roll * 170);
+
+    const { p1: target, p2: cpu } = players;
+    if (cpu.stunTime > 0 || cpu.snaredTime > 0 || cpu.dashTime > 0 || cpu.movementDashTime > 0
+      || cpu.specialTime > 0 || cpu.secondaryTime > 0) return;
+
+    const dx = target.x - cpu.x;
+    const distance = Math.abs(dx);
+    const close = distance <= 175;
+    const targetNearGround = target.y < 85;
+    const { special, secondary } = cpu.fighter;
+    const specialReach = special.projectile?.reach ?? special.volley?.reach ?? special.reach ?? special.radius ?? 175;
+    const canUseSpecial = cpu.specialCooldown <= 0 && cpu.energy >= special.energyCost && distance <= specialReach;
+    const canUseSecondary = cpu.secondaryCooldown <= 0 && distance <= secondary.reach;
+    let action: InputAction;
+    if (cpu.attackTime > 0) {
+      if (roll < .65) {
+        press('p2', 'attack', 'cpu');
+        release('p2', 'attack', 'cpu');
+      }
+      return;
+    }
+    if (close && target.attackTime > 0 && roll < .35) action = 'guard';
+    else if (targetNearGround && canUseSpecial && roll < .42) action = 'special';
+    else if (targetNearGround && canUseSecondary && roll < .26) action = 'secondary';
+    else if (close && targetNearGround) action = 'attack';
+    else if (distance > 470 && cpu.energy < special.energyCost && roll < .2) action = 'charge';
+    else action = dx < 0 ? 'left' : 'right';
+
+    press('p2', action, 'cpu');
+    if (action === 'attack' || action === 'special' || action === 'secondary') release('p2', action, 'cpu');
+    else cpuHeldAction = action;
+  }
+
   function simulateCombatStep(deltaMs: number) {
     // Leave pending inputs intact until combat advances again.
     if (hitStopFrames > 0) {
@@ -1891,6 +1965,7 @@ export function initPlantFight() {
         effectLifetimes.delete(node);
       } else effectLifetimes.set(node, remaining - deltaMs);
     }
+    if (!practice && opponentMode === 'cpu') updateCpuInput(deltaMs);
     frameTaps = new Set(pendingTaps);
     pendingTaps.clear();
     processInputEdges();
@@ -1992,7 +2067,7 @@ export function initPlantFight() {
 
   function press(player: PlayerId, action: InputAction, source: string) {
     const token = `${player}-${action}`;
-    if (practice && player === 'p2') return;
+    if (source !== 'cpu' && !isHumanPlayer(player)) return;
     if (phase !== 'running' || knockoutTime > 0) return;
     const sources = held.get(token);
     if (sources) { sources.add(source); return; }
@@ -2046,24 +2121,17 @@ export function initPlantFight() {
   }
 
   function cycle(player: PlayerId, direction: number) {
-    if (matchLoading) return;
-    selected[player] = (selected[player] + direction + roster.length) % roster.length;
-    confirmed[player] = false;
-    renderPicker(player);
+    selectFighter(player, (selected[player] + direction + roster.length) % roster.length);
   }
 
   function movePicker(player: PlayerId, action: InputAction) {
-    if (matchLoading) return;
     const movement: Partial<Record<InputAction, number>> = { left: -1, right: 1, jump: -5, guard: 5 };
     const delta = movement[action];
-    if (delta === undefined) return;
-    selected[player] = (selected[player] + delta + roster.length) % roster.length;
-    confirmed[player] = false;
-    renderPicker(player);
+    if (delta !== undefined) cycle(player, delta);
   }
 
   function confirmPicker(player: PlayerId) {
-    if (matchLoading) return;
+    if (matchLoading || (player === 'p2' && opponentMode === 'cpu')) return;
     confirmed[player] = !confirmed[player];
     if (confirmed[player]) void prepareAtlas(fighterOf(player)).decoded.catch(() => {});
     updateConfirmationUI();
@@ -2116,7 +2184,7 @@ export function initPlantFight() {
       gamepadAvailable = available;
       renderGamepadControls();
     }
-    const missing = lost.find(player => !(practice && player === 'p2'));
+    const missing = lost.find(isHumanPlayer);
     if (missing) pauseMatch(`${missing.toUpperCase()} 手把已中斷。可重新連接手把，或用鍵盤繼續。`);
     for (const { player, button, pressed } of edges) {
       const action = padBindings.get(button);
@@ -2136,6 +2204,8 @@ export function initPlantFight() {
           if (player === 'p2') swapGamepadPlayers();
           enterMatch(true);
         } else if (button >= padButton.up && button <= padButton.right && action) movePicker(player, action);
+      } else if (!isHumanPlayer(player)) {
+        continue;
       } else if (overlay.open) {
         if (button === padButton.start || button === padButton.south) overlayAction?.();
         else if (button === padButton.east && phase !== 'paused') overlaySecondaryAction?.();
@@ -2158,21 +2228,29 @@ export function initPlantFight() {
     updateConfirmationUI();
   }
 
-  function chooseRosterTile(index: number) {
-    if (matchLoading) return;
-    selected[activePicker] = index;
-    confirmed[activePicker] = false;
-    renderPicker(activePicker);
+  function selectFighter(player: PlayerId, index: number) {
+    if (phase !== 'setup' || matchLoading) return;
+    selected[player] = index;
+    confirmed[player] = false;
+    renderPicker(player);
   }
 
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-opponent-mode]')) {
+    button.addEventListener('click', () => setOpponentMode(button.dataset.opponentMode === 'cpu' ? 'cpu' : 'local'));
+  }
   for (const player of ['p1', 'p2'] as const) {
     one(`[data-pick-prev="${player}"]`).addEventListener('click', () => cycle(player, -1));
     one(`[data-pick-next="${player}"]`).addEventListener('click', () => cycle(player, 1));
     one<HTMLButtonElement>(`[data-confirm-pick="${player}"]`).addEventListener('click', () => confirmPicker(player));
     one<HTMLButtonElement>(`[data-picker-target="${player}"]`).addEventListener('click', () => setActivePicker(player));
+    one(`[data-random-pick="${player}"]`).addEventListener('click', () => {
+      // A reroll changes the preview and can draw any of the other fighters.
+      const offset = 1 + Math.floor(Math.random() * (roster.length - 1));
+      cycle(player, offset);
+    });
   }
   for (const tile of root.querySelectorAll<HTMLButtonElement>('[data-roster-tile]')) {
-    tile.addEventListener('click', () => chooseRosterTile(Number(tile.dataset.rosterTile)));
+    tile.addEventListener('click', () => selectFighter(activePicker, Number(tile.dataset.rosterTile)));
   }
   function updateSoundSettings() {
     audio.volumeChanged();
@@ -2268,6 +2346,7 @@ export function initPlantFight() {
     if (binding) release(binding.player, binding.action, event.code);
   });
   function clearLiveInput() {
+    resetCpuInput(300);
     held.clear();
     pendingPresses.clear();
     pendingTaps.clear();
