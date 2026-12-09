@@ -6,7 +6,7 @@ import { plantPath } from '../../lib/paths';
 
 const families = [...new Set(publishedPlants.map((plant) => plant.family))];
 const searchIndex = (plant: (typeof publishedPlants)[number]) =>
-  [plant.name, plant.scientificName, plant.family, ...(plant.aliases ?? [])].join(' ').toLocaleLowerCase('zh-Hant');
+  [plant.name, plant.scientificName, plant.family, ...(plant.aliases ?? [])].join(' ').normalize('NFKC').toLocaleLowerCase('zh-Hant');
 ---
 <BaseLayout title="植物分布地圖" description="在好美里 1920 保安林地圖上，選擇標記探索植物與其生長位置。">
   <div class="container--wide map-page">
@@ -81,6 +81,7 @@ const searchIndex = (plant: (typeof publishedPlants)[number]) =>
     row-gap: 12px;
   }
   .map-page .map-panel { grid-area: map; scroll-margin-block-start: 12px; }
+  .map-page .map-panel:has([data-forest-map][data-map-basemap="illustration"]) .legend-map-note { display: none; }
   .map-page .map-index { grid-area: points; }
   .map-page .map-index-filters {
     grid-area: filters;
@@ -128,17 +129,18 @@ const searchIndex = (plant: (typeof publishedPlants)[number]) =>
 
     function applyFilters() {
       const query = searchInput instanceof HTMLInputElement ? searchInput.value.normalize('NFKC').trim().toLocaleLowerCase('zh-Hant') : '';
-      const pointNumber = query.match(/^(?:第\s*)?(\d{1,2})(?:\s*[號點])?$/)?.[1];
+      const pointQuery = query.match(/^(?:第\s*)?(\d{1,2})(?:\s*[號點站])?(?:[\s、,]+(.+))?$/);
+      const pointNumber = pointQuery?.[1];
+      const plantQuery = pointQuery ? (pointQuery[2] ?? '').trim() : query;
       const family = familyFilter instanceof HTMLSelectElement ? familyFilter.value : '';
       const hasFilter = Boolean(query || family);
       const visibleSlugs: string[] = [];
 
       items.forEach((item) => {
-        const matchesQuery = pointNumber
-          ? Number(item.dataset.mapNumber) === Number(pointNumber)
-          : !query || (item.dataset.mapSearchIndex || '').includes(query);
+        const matchesNumber = !pointNumber || Number(item.dataset.mapNumber) === Number(pointNumber);
+        const matchesPlant = !plantQuery || (item.dataset.mapSearchIndex || '').includes(plantQuery);
         const matchesFamily = !family || item.dataset.mapFamily === family;
-        const matches = matchesQuery && matchesFamily;
+        const matches = matchesNumber && matchesPlant && matchesFamily;
         const isFirstVisible = matches && visibleSlugs.length === 0;
 
         item.hidden = !matches;

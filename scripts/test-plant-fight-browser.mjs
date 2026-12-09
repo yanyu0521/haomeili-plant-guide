@@ -250,6 +250,69 @@ async function openFight(width, height, touch = false) {
   await eventually(() => evaluate(() => document.readyState === 'complete' && !!q('[data-start-fight]')), 'Fight page failed to load');
 }
 
+async function checkMapSearchAndSatellite() {
+  const requests = [];
+  const onMessage = event => {
+    const { method, params } = JSON.parse(event.data);
+    if (method === 'Fetch.requestPaused') requests.push(params.requestId);
+  };
+  const mapState = () => evaluate(() => ({
+    basemap: q('[data-forest-map]').dataset.mapBasemap,
+    status: q('[data-map-basemap-status]').textContent,
+    unavailable: q('button[data-map-basemap=satellite]').disabled,
+    matches: [...document.querySelectorAll('[data-map-index-item]:not([hidden])')].map(item => item.dataset.mapSlug),
+  }));
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  socket.addEventListener('message', onMessage);
+  await cdp('Fetch.enable', { patterns: [{ urlPattern: 'https://wms.nlsc.gov.tw/*' }] });
+  try {
+    const openMap = async query => {
+      const url = home + 'map/?' + query;
+      await cdp('Page.navigate', { url });
+      await eventually(() => evaluate(expected => location.href === expected && q('[data-forest-map]')?.dataset.mapReady === 'true', url), 'Map failed to initialize');
+      return eventually(() => requests.shift(), 'Satellite image did not begin loading');
+    };
+    const firstRequest = await openMap('satellite-error');
+    let state = await mapState();
+    assert.equal(state.basemap, 'illustration');
+    assert.match(state.status, /正在載入衛星影像/);
+    const search = value => evaluate(text => {
+      const field = q('[data-map-search]');
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    for (const query of ['05、水黃皮', '０５，水黃皮', '第 05 站 Pongamia pinnata', '05', '水黃皮']) {
+      await search(query);
+      assert.deepEqual((await mapState()).matches, ['pongamia-pinnata'], query);
+    }
+    await search('06、水黃皮');
+    assert.deepEqual((await mapState()).matches, [], 'Number and name must describe the same plant');
+    await search('05、水黃皮');
+    await cdp('Fetch.failRequest', { requestId: firstRequest, errorReason: 'Failed' });
+    await eventually(async () => (await mapState()).unavailable, 'Satellite error did not disable the mode');
+    state = await mapState();
+    assert.match(state.status, /暫時無法載入/);
+    assert.deepEqual(state.matches, ['pongamia-pinnata']);
+
+    const secondRequest = await openMap('satellite-loaded');
+    await evaluate(() => click('button[data-map-basemap=illustration]'));
+    await cdp('Fetch.fulfillRequest', {
+      requestId: secondRequest, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
+      body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"/>').toString('base64'),
+    });
+    await eventually(() => evaluate(() => !q('[data-map-satellite-image]').hidden), 'Satellite result did not load');
+    assert.equal((await mapState()).basemap, 'illustration', 'Keep the visitor’s choice while loading');
+    await evaluate(() => click('button[data-map-basemap=satellite]'));
+    state = await mapState();
+    assert.equal(state.basemap, 'satellite');
+    assert.equal(state.status, '');
+  } finally {
+    socket.removeEventListener('message', onMessage);
+    await cdp('Fetch.disable');
+  }
+}
+
 async function connect(target) {
   if (socket?.readyState === WebSocket.OPEN) socket.close();
   socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -278,6 +341,30 @@ try {
   const debuggerUrl = `http://127.0.0.1:${port}/json/`;
   const targets = await (await fetch(debuggerUrl + 'list')).json();
   await connect(targets.find(target => target.type === 'page'));
+
+  await checkMapSearchAndSatellite();
+  console.log('Map search and delayed satellite loading passed.');
+
+  await openFight(320, 720, true);
+  const arrow = '[data-pick-next=p1]';
+  const beforePick = await evaluate(() => q('[data-picker-art=p1]').dataset.fighterId);
+  const point = await evaluate(selector => {
+    for (const button of document.querySelectorAll('.pick-arrow')) {
+      const { width, height } = button.getBoundingClientRect();
+      if (width < 44 || height < 44) throw new Error('A mobile roster arrow is smaller than 44 × 44');
+    }
+    for (const side of ['p1', 'p2']) {
+      const prev = q(`[data-pick-prev=${side}]`).getBoundingClientRect();
+      const next = q(`[data-pick-next=${side}]`).getBoundingClientRect();
+      if (prev.right > next.left) throw new Error('Roster arrows should go from previous on the left to next on the right');
+    }
+    q(selector).scrollIntoView({ block: 'center', behavior: 'instant' });
+    const { x, y, width, height } = q(selector).getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  }, arrow);
+  await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await eventually(() => evaluate(before => q('[data-picker-art=p1]').dataset.fighterId !== before, beforePick), 'Mobile arrow did not select the next fighter');
 
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   await openFight(1440, 900);

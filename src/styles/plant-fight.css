@@ -81,8 +81,6 @@
 .fighter-pick--p2 { --player-accent: var(--fight-coral); }
 .fighter-pick--p1 { grid-column: 1; grid-row: 1; }
 .fighter-pick--p2 { grid-column: 3; grid-row: 1; }
-.fighter-pick--p2 .pick-body { transform: scaleX(-1); }
-.fighter-pick--p2 .pick-arrow { transform: scaleX(-1); }
 .pick-topline { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 12px 17px 0; color: var(--player-accent); font-size: .625rem; font-weight: 900; letter-spacing: .12em; }
 .player-number { display: grid; width: 25px; height: 25px; place-items: center; border: 1px solid var(--player-accent); border-radius: 50%; font-family: var(--display); font-size: .6875rem; }
 .player-label { color: #d2d5bf; }
@@ -91,8 +89,8 @@
 .pick-body::before { position: absolute; inset: 16px 20% 0; content: ''; background: radial-gradient(ellipse at center 70%, rgba(248, 201, 96, .17), transparent 64%); }
 .fighter-pick--p2 .pick-body::before { background: radial-gradient(ellipse at center 70%, rgba(244, 124, 102, .14), transparent 64%); }
 .pick-art { position: absolute; inset: 2px 14%; background-image: var(--fighter-sheet); background-repeat: no-repeat; background-size: 200% 200%; background-position: 0% 0%; filter: drop-shadow(0 14px 13px rgba(0, 0, 0, .24)); }
-.fighter-pick--p2 .pick-art { transform: scaleX(-1); }
-.pick-arrow { position: relative; z-index: 2; display: grid; width: 34px; height: 42px; flex: 0 0 auto; place-items: center; padding: 0; color: #f4eccf; background: rgba(8, 20, 14, .68); border: 1px solid rgba(239, 229, 193, .28); border-radius: 2px; transition: background .16s, color .16s; }
+.pick-arrow { position: relative; z-index: 2; display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; padding: 0; color: #f4eccf; background: rgba(8, 20, 14, .68); border: 1px solid rgba(239, 229, 193, .28); border-radius: 2px; transition: background .16s, color .16s; }
+.pick-arrow:focus-visible { outline-offset: -4px; }
 .pick-arrow::before { content: ""; width: 8px; height: 8px; border-top: 2px solid; border-right: 2px solid; transform: translateX(1px) rotate(-135deg); }
 .pick-arrow[data-pick-next]::before { transform: translateX(-1px) rotate(45deg); }
 .pick-arrow:hover { color: #131b12; background: var(--player-accent); }
@@ -290,7 +288,6 @@
   .pick-side { display: none; }
   .pick-body { height: clamp(150px, 28vw, 215px); padding-inline: 5px; }
   .pick-art { inset-inline: 8%; }
-  .pick-arrow { width: 27px; height: 36px; }
   .pick-info { padding-inline: 11px; }
   .pick-info h2 { font-size: clamp(1.125rem,4.5vw,1.5625rem); }
   .fighter-scientific { font-size: .5625rem; }
@@ -324,9 +321,8 @@
   .setup-lede { max-width: 35ch; margin-top: 7px; font-size: .6875rem; }
   .fighter-picks { grid-template-columns: minmax(0,1fr) 27px minmax(0,1fr); margin-top: 16px; }
   .fighter-pick { min-height: 265px; }
-  .pick-body { height: clamp(125px, 40vw, 175px); padding: 0 3px; }
-  .pick-art { inset-inline: 4%; }
-  .pick-arrow { width: 22px; height: 31px; }
+  .pick-body { height: clamp(150px, 46vw, 195px); align-items: end; padding: 0 4px 4px; }
+  .pick-art { inset-inline: 4%; inset-block-end: 42px; }
   .pick-info { align-items: start; flex-direction: column; gap: 5px; padding: 0 9px 9px; }
   .fighter-role { font-size: .5625rem; }
   .pick-info h2 { font-size: clamp(1rem,5.4vw,1.3125rem); }
@@ -1647,9 +1643,8 @@
   background-size: 200% 100%;
   background-position: 0 0;
   animation: pick-preview-idle .9s steps(1, end) infinite;
-  transform: scaleX(calc(var(--preview-flip, 1) * var(--picker-parent-flip, 1)));
+  transform: scaleX(var(--preview-flip, 1));
 }
-.fighter-pick--p2 .pick-body { --picker-parent-flip: -1; }
 @keyframes pick-preview-idle { 50% { background-position: 100% 0; } }
 
 .fight-mixer-menu { position: relative; z-index: 12; }
